@@ -147,13 +147,13 @@ defmodule Mix.Tasks.PrBody.Check do
   end
 
   defp require_shape(errors, heading, template, body, :bullet) do
-    if Regex.match?(~r/^- /m, template) and not Regex.match?(~r/^- /m, body),
+    if Regex.match?(~r/^- /m, template) and not Regex.match?(~r/^- \S.*$/m, body),
       do: errors ++ ["Section must include at least one bullet item: #{heading}"],
       else: errors
   end
 
   defp require_shape(errors, heading, template, body, :checkbox) do
-    if Regex.match?(~r/^- \[ \] /m, template) and not Regex.match?(~r/^- \[[ xX]\] /m, body),
+    if Regex.match?(~r/^- \[ \] /m, template) and not Regex.match?(~r/^- \[[ xX]\] \S.*$/m, body),
       do: errors ++ ["Section must include at least one checkbox item: #{heading}"],
       else: errors
   end
@@ -171,9 +171,9 @@ defmodule Mix.Tasks.PrBody.Check do
   end
 
   defp heading_position(body, heading) do
-    case :binary.match(body, heading) do
-      {idx, _len} -> idx
-      :nomatch -> :nomatch
+    case Regex.run(~r/^#{Regex.escape(heading)}\r?$/m, body, return: :index) do
+      [{index, _length}] -> index
+      nil -> :nomatch
     end
   end
 

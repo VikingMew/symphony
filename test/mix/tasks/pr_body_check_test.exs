@@ -16,17 +16,7 @@ defmodule Mix.Tasks.PrBody.CheckTest do
   Fixes SYM-XX
   """
 
-  @valid_body """
-  #### Summary
-
-  - Added the handoff renderer.
-
-  #### Test Plan
-
-  - [x] `mix test`
-
-  Fixes SYM-21
-  """
+  @valid_body Path.expand("../../fixtures/pull_request_body.md", __DIR__) |> File.read!()
 
   setup do
     Mix.Task.reenable("pr_body.check")
@@ -37,7 +27,7 @@ defmodule Mix.Tasks.PrBody.CheckTest do
     assert capture_io(fn -> Check.run(["--help"]) end) =~ "mix pr_body.check --file"
   end
 
-  test "accepts only the required sections and exact closing reference" do
+  test "accepts the runtime fixture with optional context and an unchecked checkbox" do
     in_temp_repo(fn ->
       write_contract_and_entry!()
       File.write!("body.md", @valid_body)
@@ -69,7 +59,7 @@ defmodule Mix.Tasks.PrBody.CheckTest do
 
     - changed
 
-    Fixes SYM-21
+    Fixes SYM-1
     """
 
     assert_invalid(reversed, "Required headings are out of order")
@@ -77,32 +67,41 @@ defmodule Mix.Tasks.PrBody.CheckTest do
 
   test "rejects empty sections, placeholders, and invalid list shapes" do
     assert_invalid(
-      String.replace(@valid_body, "- Added the handoff renderer.", ""),
+      "#### Summary\n\n#### Test Plan\n\n- [ ] checked\n\nFixes SYM-1",
       "Section cannot be empty: #### Summary"
     )
 
     assert_invalid(
-      String.replace(@valid_body, "- Added the handoff renderer.", "<!-- todo -->"),
+      String.replace(
+        @valid_body,
+        "- Aligned runtime pull request validation with the docs-owned contract.",
+        "<!-- todo -->"
+      ),
       "placeholder comments"
     )
 
     assert_invalid(
-      String.replace(@valid_body, "- Added the handoff renderer.", "plain text"),
+      String.replace(
+        @valid_body,
+        "- Aligned runtime pull request validation with the docs-owned contract.",
+        "plain text"
+      ),
       "bullet item: #### Summary"
     )
 
-    assert_invalid(String.replace(@valid_body, "- [x] `mix test`", "- ran tests"), "checkbox item: #### Test Plan")
+    assert_invalid(String.replace(@valid_body, "- [ ] `mix test`", "- ran tests"), "checkbox item: #### Test Plan")
+    assert_invalid(String.replace(@valid_body, "- [ ] `mix test`", "- [ ] "), "checkbox item: #### Test Plan")
   end
 
   test "rejects missing, imprecise, duplicate, and misplaced Linear closing references" do
-    assert_invalid(String.replace(@valid_body, "Fixes SYM-21", ""), "Missing exact Linear closing reference")
+    assert_invalid(String.replace(@valid_body, "Fixes SYM-1", ""), "Missing exact Linear closing reference")
 
     assert_invalid(
-      String.replace(@valid_body, "Fixes SYM-21", "Fixes #SYM-21"),
+      String.replace(@valid_body, "Fixes SYM-1", "Fixes #SYM-1"),
       "Missing exact Linear closing reference"
     )
 
-    assert_invalid(@valid_body <> "\nFixes SYM-22\n", "exactly one Linear closing reference")
+    assert_invalid(@valid_body <> "\nFixes SYM-2\n", "exactly one Linear closing reference")
     assert_invalid(@valid_body <> "\ntrailing prose\n", "must be the final independent line")
   end
 

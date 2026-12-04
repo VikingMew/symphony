@@ -602,6 +602,38 @@ defmodule SymphonyElixir.Codex.DynamicTool.Sections.DynamicToolUpdates do
         )
       end
 
+      defp tool_error_payload(
+             @pull_request_tool,
+             {:invalid_pull_request_content,
+              %{
+                field: field,
+                reason: reason,
+                expected_shape: expected_shape,
+                offending_value: offending_value
+              } = details}
+           ) do
+        error_details = %{
+          "field" => Atom.to_string(field),
+          "reason" => Atom.to_string(reason),
+          "expected_shape" => expected_shape,
+          "offending_value" => offending_value
+        }
+
+        error_details =
+          if section = details[:section],
+            do: Map.put(error_details, "section", section),
+            else: error_details
+
+        error_payload(
+          "invalid_pull_request_content",
+          false,
+          "Pull request content does not satisfy the repository PR body contract.",
+          error_details
+        )
+        |> put_in(["error", "expected_shape"], expected_shape)
+        |> put_in(["error", "offending_value"], offending_value)
+      end
+
       defp tool_error_payload(_tool, reason) do
         {code, retryable} = typed_reason(reason)
 

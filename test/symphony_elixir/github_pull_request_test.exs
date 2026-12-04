@@ -1,11 +1,16 @@
 defmodule SymphonyElixir.GitHub.PullRequestTest do
   use SymphonyElixir.TestSupport
 
+  alias SymphonyElixir.Codex.DynamicTool
   alias SymphonyElixir.Config.Schema
   alias SymphonyElixir.GitHub.PullRequest, as: GitHubPullRequest
   alias SymphonyElixir.Linear.Issue
 
+  @valid_body Path.expand("../fixtures/pull_request_body.md", __DIR__) |> File.read!()
+
   defmodule PullRequest do
+    @valid_body Path.expand("../fixtures/pull_request_body.md", __DIR__) |> File.read!()
+
     def ensure_open(issue, project, opts) do
       GitHubPullRequest.ensure_open(issue, project, rendered(), opts)
     end
@@ -13,7 +18,7 @@ defmodule SymphonyElixir.GitHub.PullRequestTest do
     defp rendered do
       %{
         title: "SYM-1: Ship PR handoff",
-        body: "#### Summary\n\n- handoff\n\n#### Test Plan\n\n- [x] green\n\nFixes SYM-1"
+        body: @valid_body
       }
     end
   end
@@ -117,7 +122,7 @@ defmodule SymphonyElixir.GitHub.PullRequestTest do
     assert {:error, :gh_not_found} = GitHubPullRequest.review_context(job, gh_executable: nil)
   end
 
-  test "reuses an existing open pull request through gh without creating a duplicate" do
+  test "reuses an existing open pull request with the completed contract fixture" do
     runner = fn _executable, args, _timeout_ms ->
       send(self(), {:gh, args})
 
@@ -236,7 +241,7 @@ defmodule SymphonyElixir.GitHub.PullRequestTest do
     end
   end
 
-  test "creates the exact pull request through gh and verifies it after creation" do
+  test "creates the exact pull request with the completed contract fixture" do
     {:ok, calls} = Agent.start_link(fn -> 0 end)
     test_pid = self()
 
@@ -275,8 +280,7 @@ defmodule SymphonyElixir.GitHub.PullRequestTest do
     assert option(create_args, "--head") == "acme:feature/sym-1"
     assert option(create_args, "--title") == "SYM-1: Ship PR handoff"
 
-    assert option(create_args, "--body") ==
-             "#### Summary\n\n- handoff\n\n#### Test Plan\n\n- [x] green\n\nFixes SYM-1"
+    assert option(create_args, "--body") == @valid_body
   end
 
   test "returns a typed conflict for a closed branch pull request" do
@@ -353,7 +357,7 @@ defmodule SymphonyElixir.GitHub.PullRequestTest do
                        "title" => "SYM-1: Ship PR handoff",
                        "head" => "feature/sym-1",
                        "base" => "main",
-                       "body" => "#### Summary\n\n- handoff\n\n#### Test Plan\n\n- [x] green\n\nFixes SYM-1"
+                       "body" => @valid_body
                      }, 30_000}
 
     assert {"authorization", "Bearer rest-token"} in headers
@@ -413,7 +417,7 @@ defmodule SymphonyElixir.GitHub.PullRequestTest do
                no_client
              )
 
-    assert {:error, {:invalid_pull_request_content, :title}} =
+    assert {:error, {:invalid_pull_request_content, %{field: :title, reason: :missing}}} =
              GitHubPullRequest.ensure_open(
                issue(),
                project(),
@@ -429,7 +433,7 @@ defmodule SymphonyElixir.GitHub.PullRequestTest do
                no_client
              )
 
-    assert {:error, {:invalid_pull_request_content, :body}} =
+    assert {:error, {:invalid_pull_request_content, %{field: :body, reason: :empty}}} =
              GitHubPullRequest.ensure_open(
                issue(),
                project(),
@@ -437,7 +441,7 @@ defmodule SymphonyElixir.GitHub.PullRequestTest do
                no_client
              )
 
-    assert {:error, {:invalid_pull_request_content, "#### Test Plan"}} =
+    assert {:error, {:invalid_pull_request_content, %{field: :body, reason: :missing_section, section: "#### Test Plan"}}} =
              GitHubPullRequest.ensure_open(
                issue(),
                project(),
@@ -445,7 +449,13 @@ defmodule SymphonyElixir.GitHub.PullRequestTest do
                no_client
              )
 
-    assert {:error, {:invalid_pull_request_content, :closing_reference}} =
+    assert {:error,
+            {:invalid_pull_request_content,
+             %{
+               field: :body,
+               reason: :closing_reference,
+               expected_shape: expected_shape
+             }}} =
              GitHubPullRequest.ensure_open(
                issue(),
                project(),
@@ -455,6 +465,8 @@ defmodule SymphonyElixir.GitHub.PullRequestTest do
                },
                no_client
              )
+
+    assert expected_shape == "one final independent `Fixes SYM-1` line"
 
     assert {:error, :missing_default_branch} =
              PullRequest.ensure_open(issue(), %{repository_url: "https://github.com/acme/app"}, no_client)
@@ -481,6 +493,76 @@ defmodule SymphonyElixir.GitHub.PullRequestTest do
 
     assert {:error, :missing_linear_branch_name} =
              GitHubPullRequest.mergeability(%{issue() | branch_name: nil}, project())
+  end
+
+  test "classifies missing, empty, malformed, and out-of-order body sections" do
+    no_client = [gh_executable: nil, token: nil]
+
+    cases = [
+      {"Context mentions #### Summary\n\n#### Test Plan\n\n- [ ] green\n\nFixes SYM-1", :missing_section, "#### Summary"},
+      {"#### Summary\n\n#### Test Plan\n\n- [ ] green\n\nFixes SYM-1", :empty_section, "#### Summary"},
+      {"#### Summary\n\nplain text\n\n#### Test Plan\n\n- [ ] green\n\nFixes SYM-1", :invalid_item_shape, "#### Summary"},
+      {"#### Test Plan\n\n- [ ] green\n\n#### Summary\n\n- shipped\n\nFixes SYM-1", :section_order, nil}
+    ]
+
+    for {body, reason, section} <- cases do
+      assert {:error,
+              {:invalid_pull_request_content,
+               %{
+                 field: :body,
+                 reason: ^reason,
+                 expected_shape: expected_shape,
+                 offending_value: _offending_value
+               } = details}} =
+               GitHubPullRequest.ensure_open(
+                 issue(),
+                 project(),
+                 %{title: "SYM-1: title", body: body},
+                 no_client
+               )
+
+      assert is_binary(expected_shape)
+      assert details[:section] == section
+    end
+  end
+
+  test "create_pull_request returns structured PR body contract errors" do
+    issue = issue()
+    project = project()
+
+    cases = [
+      {"#### Test Plan\n\n- [ ] green\n\nFixes SYM-1", "missing_section", "#### Summary"},
+      {"#### Summary\n\n#### Test Plan\n\n- [ ] green\n\nFixes SYM-1", "empty_section", "#### Summary"},
+      {"#### Summary\n\nplain text\n\n#### Test Plan\n\n- [ ] green\n\nFixes SYM-1", "invalid_item_shape", "#### Summary"},
+      {"#### Test Plan\n\n- [ ] green\n\n#### Summary\n\n- shipped\n\nFixes SYM-1", "section_order", nil},
+      {"#### Summary\n\n- <!-- todo -->\n\n#### Test Plan\n\n- [ ] green\n\nFixes SYM-1", "placeholder", nil},
+      {"#### Summary\n\n- shipped\n\n#### Test Plan\n\n- [ ] green\n\nFixes SYM-2", "closing_reference", nil}
+    ]
+
+    for {body, reason, section} <- cases do
+      response =
+        DynamicTool.execute(
+          "create_pull_request",
+          %{"title" => "SYM-1: Ship", "body" => body},
+          issue: issue,
+          profile: "implementation",
+          pull_request_creator: fn ^issue, rendered, _opts ->
+            GitHubPullRequest.ensure_open(issue, project, rendered,
+              gh_executable: nil,
+              token: nil
+            )
+          end
+        )
+
+      assert response["success"] == false
+      error = Jason.decode!(response["output"])["error"]
+      assert error["code"] == "invalid_pull_request_content"
+      assert error["field"] == "body"
+      assert error["section"] == section
+      assert error["reason"] == reason
+      assert is_binary(error["expected_shape"])
+      assert error["message"] == "Pull request content does not satisfy the repository PR body contract."
+    end
   end
 
   test "rejects pull requests whose backend response lacks an immutable head oid" do

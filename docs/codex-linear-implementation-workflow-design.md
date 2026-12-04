@@ -123,6 +123,12 @@ turn 捕获，不表示 Linear 已更新。
 
 初次实现不直接调用 `gh pr create`。Codex 按 [PR body contract](pull-request-body.md) 写 title/body
 并调用受限 `create_pull_request`；`AgentRunner` 提供 backend-owned lookup/create boundary。
+backend 以独立 Markdown 标题行识别 `#### Summary` 与 `#### Test Plan`，要求前者包含非空
+bullet、后者包含非空 checkbox，并接受 `[ ]`、`[x]` 与 `[X]`。Summary 前与两个 required
+section 之间可保留契约允许的上下文和可选 `#### Docs Drift Exemption`；正文仍须以唯一、精确的
+`Fixes <issue identifier>` 独立行结束。缺少 section、空 section、条目形状、section 顺序、
+placeholder 与 closing reference 分别返回 `invalid_pull_request_content` typed error；动态工具
+error envelope 携带 field、section（适用时）、reason、offending value 与 expected shape。
 
 若 PR 修改 repository split workflow package（`docs/examples/workflow.yml` 或
 `docs/examples/profiles.yml`），PR Test Plan 只记录 merge 后由部署侧/宿主通过 Settings / Import
@@ -177,6 +183,7 @@ comment。下一轮 Codex 读取该 activity，更新同一 branch/PR，重新�
 | Missing captured `handoff` | Fail before required gates with `missing_handoff`; no Linear completion write |
 | Required gate failure | No Linear completion write; structured missing-handoff blockers remain blocked with failed gate evidence |
 | PR create race | Re-read exact tuple and reuse the open PR |
+| Invalid PR body | Return a non-retryable `invalid_pull_request_content` envelope with the specific contract reason and expected shape |
 | Linear comment/state failure | Visible typed failure; retry reuses existing PR |
 | Host-push directive and root patch, but no handoff | Validate locally; block immediately with patch path and `需宿主 push` |
 | PR and Ready-to-Merge update succeeded, but final handoff is missing | Block immediately with bounded completed-delivery evidence |

@@ -43,7 +43,7 @@
       owner: "Symphony maintainers",
       split: "Replace the compile-time section with cohesive helper modules after behavior-locking extraction.",
       path: "lib/symphony_elixir/codex/dynamic_tool/sections/dynamic_tool_updates.ex",
-      lines: 662,
+      lines: 694,
       identifier: "__using__/1@6"
     },
     %{

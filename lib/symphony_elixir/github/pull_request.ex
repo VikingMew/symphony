@@ -14,6 +14,10 @@ defmodule SymphonyElixir.GitHub.PullRequest do
   @command_timeout_ms 30_000
   @recent_output_bytes 8_192
   @token_env_names ~w(GH_TOKEN GITHUB_TOKEN)
+  @summary_heading "#### Summary"
+  @test_plan_heading "#### Test Plan"
+  @summary_shape ~r/^- \S.*$/m
+  @test_plan_shape ~r/^- \[[ xX]\] \S.*$/m
 
   @type pull_request :: %{
           url: String.t(),
@@ -98,7 +102,7 @@ defmodule SymphonyElixir.GitHub.PullRequest do
   defp rendered_value(rendered, field) do
     case Map.get(rendered, field) do
       value when is_binary(value) -> validate_rendered_value(value, field)
-      _ -> {:error, {:invalid_pull_request_content, field}}
+      value -> invalid_content(field, :missing, "a non-empty string", value)
     end
   end
 
@@ -106,7 +110,7 @@ defmodule SymphonyElixir.GitHub.PullRequest do
 
   defp validate_rendered_value(value, :body) do
     if String.trim(value) == "",
-      do: {:error, {:invalid_pull_request_content, :body}},
+      do: invalid_content(:body, :empty, "a non-empty PR body", value),
       else: {:ok, value}
   end
 
@@ -114,16 +118,19 @@ defmodule SymphonyElixir.GitHub.PullRequest do
     with {:ok, title} <- rendered_value(rendered, :title) do
       if String.starts_with?(title, "#{identifier}:"),
         do: {:ok, title},
-        else: {:error, {:invalid_pull_request_content, :title_identifier}}
+        else: invalid_content(:title, :identifier_prefix, "a title starting with `#{identifier}:`", title)
     end
   end
 
   defp rendered_body(rendered, identifier) do
     with {:ok, body} <- rendered_value(rendered, :body),
          :ok <- validate_no_placeholders(body),
-         :ok <- validate_body_section(body, "#### Summary", ~r/^- \S/m),
-         :ok <- validate_body_section(body, "#### Test Plan", ~r/^- \[[xX]\] \S/m),
-         :ok <- validate_body_order(body),
+         lines = String.split(body, ~r/\r?\n/, trim: false),
+         {:ok, summary_index} <- required_heading_index(lines, @summary_heading),
+         {:ok, test_plan_index} <- required_heading_index(lines, @test_plan_heading),
+         :ok <- validate_body_order(summary_index, test_plan_index),
+         :ok <- validate_body_section(lines, summary_index, @summary_heading, @summary_shape),
+         :ok <- validate_body_section(lines, test_plan_index, @test_plan_heading, @test_plan_shape),
          :ok <- validate_closing_reference(body, identifier) do
       {:ok, body}
     end
@@ -131,31 +138,62 @@ defmodule SymphonyElixir.GitHub.PullRequest do
 
   defp validate_no_placeholders(body) do
     if String.contains?(body, "<!--"),
-      do: {:error, {:invalid_pull_request_content, :placeholder}},
+      do:
+        invalid_content(
+          :body,
+          :placeholder,
+          "completed PR body without `<!-- ... -->` placeholders",
+          "<!--"
+        ),
       else: :ok
   end
 
-  defp validate_body_section(body, heading, shape) do
-    case :binary.match(body, heading) do
-      :nomatch ->
-        {:error, {:invalid_pull_request_content, heading}}
-
-      {_position, _length} ->
-        section =
-          body
-          |> String.split(heading, parts: 2)
-          |> List.last()
-          |> String.split("####", parts: 2)
-          |> hd()
-
-        if Regex.match?(shape, section), do: :ok, else: {:error, {:invalid_pull_request_content, heading}}
+  defp required_heading_index(lines, heading) do
+    case Enum.find_index(lines, &(&1 == heading)) do
+      nil -> invalid_content(:body, :missing_section, "an independent `#{heading}` heading line", heading, heading)
+      index -> {:ok, index}
     end
   end
 
-  defp validate_body_order(body) do
-    {summary, _} = :binary.match(body, "#### Summary")
-    {test_plan, _} = :binary.match(body, "#### Test Plan")
-    if summary < test_plan, do: :ok, else: {:error, {:invalid_pull_request_content, :section_order}}
+  defp validate_body_section(lines, heading_index, heading, shape) do
+    section =
+      lines
+      |> Enum.drop(heading_index + 1)
+      |> Enum.take_while(&(not section_boundary?(&1)))
+      |> Enum.join("\n")
+
+    cond do
+      String.trim(section) == "" ->
+        invalid_content(:body, :empty_section, section_shape(heading), "", heading)
+
+      Regex.match?(shape, section) ->
+        :ok
+
+      true ->
+        invalid_content(:body, :invalid_item_shape, section_shape(heading), String.trim(section), heading)
+    end
+  end
+
+  defp section_boundary?(line) do
+    String.starts_with?(line, "#### ") or Regex.match?(~r/^Fixes [A-Z][A-Z0-9]+-\d+$/, line)
+  end
+
+  defp section_shape(@summary_heading),
+    do: "a non-empty bullet line (`- <text>`) under `#{@summary_heading}`"
+
+  defp section_shape(@test_plan_heading),
+    do: "a non-empty checkbox line (`- [ ] <text>` or `- [x] <text>`) under `#{@test_plan_heading}`"
+
+  defp validate_body_order(summary_index, test_plan_index) do
+    if summary_index < test_plan_index,
+      do: :ok,
+      else:
+        invalid_content(
+          :body,
+          :section_order,
+          "`#{@summary_heading}` before `#{@test_plan_heading}`",
+          [@test_plan_heading, @summary_heading]
+        )
   end
 
   defp validate_closing_reference(body, identifier) do
@@ -164,7 +202,25 @@ defmodule SymphonyElixir.GitHub.PullRequest do
 
     if matches == [reference] and body |> String.trim() |> String.ends_with?(reference),
       do: :ok,
-      else: {:error, {:invalid_pull_request_content, :closing_reference}}
+      else:
+        invalid_content(
+          :body,
+          :closing_reference,
+          "one final independent `#{reference}` line",
+          matches
+        )
+  end
+
+  defp invalid_content(field, reason, expected_shape, offending_value, section \\ nil) do
+    details = %{
+      field: field,
+      reason: reason,
+      expected_shape: expected_shape,
+      offending_value: offending_value
+    }
+
+    details = if section, do: Map.put(details, :section, section), else: details
+    {:error, {:invalid_pull_request_content, details}}
   end
 
   defp ensure_with_available_client(request, opts) do
