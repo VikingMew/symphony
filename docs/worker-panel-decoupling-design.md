@@ -177,9 +177,14 @@ worker/session 和 assignment id。
 Assignment 只存在于 Panel 内存，包含当前 payload、worker/session、run、issue 和 expiry。
 匹配当前 assignment 的 terminal event 若因 `invalid_worker_summary` 被拒，Panel 仍返回 422，且只在该
 assignment 内存值上保存最后一次类型化 rejection：validator message、terminal event type，以及
-attempted summary 的 `phase`、`outcome`、`reason`、`validation_status` 和 gate index/status/exit code。
+attempted summary 的 `phase`、`outcome`、`reason`、`validation_status`、gate index/status/exit code，以及
+source failure 的 phase、command status、operation、duration 和 bounded output/detail。
 该白名单不保存原始 invalid detail；路径和 credential-shaped 值在进入该内存证据前被替换或 redact。
 新的 rejection 覆盖旧值，合法 terminal event 继续走既有持久化和 assignment 清理路径。
+worker 对 `retryable: false` 的 `invalid_worker_summary` 不再安排下一次 terminal delivery；其他失败只在
+配置的 lifecycle attempt limit 内重试。停止后 worker 从 heartbeat 移除该 active lease，使下面的
+assignment expiry 路径明确终结 run；存在已保存 rejection 时保留 rejection evidence，否则使用普通
+assignment expiry evidence。
 heartbeat 响应路径不等待 worker/session history 持久化。controller 完成 identity/protocol
 解析后，successful registration 同步建立新的内存 liveness entry；heartbeat、claim 和匹配当前
 assignment 的 task event 都记录 worker/session last-seen。heartbeat 同时把 worker/session
@@ -231,7 +236,9 @@ source/phase/operation 合并为 `system_progress`。Codex payload 继续进入�
 
 这些源码操作在 hook/session/Codex 前完成。Runtime 把 timeout 与非 timeout 准备失败都放在顶层
 `source_preparation`；reason 分别为 `source_preparation_timeout` 与 `source_preparation_failed`，操作差异
-只进入既有 `clone_failed` / `fetch_failed` / `checkout_failed` evidence 闭集。任何失败都不继续到旧
+进入 evidence 的 operation，phase 仍使用既有 `clone_failed` / `fetch_failed` / `checkout_failed` 闭集。
+timeout command 没有 output 时使用 `<operation> timed out without command output`，避免生成 Panel 拒绝的
+空 evidence，同时保留 reason、phase、operation 和任何实际 output。任何失败都不继续到旧
 HEAD、本地 branch fallback、hook 或 Codex。
 若 repository 已非 shallow 且捕获的 base/task SHA 仍无共同祖先，Runtime 保持同一顶层 phase，输出
 `blocked / source_topology_invalid`。`checkout_failed / merge_base_exhausted` evidence 保留两侧 ref、SHA、

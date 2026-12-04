@@ -272,6 +272,7 @@ defmodule SymphonyElixir.Worker.ExecutorTest do
             %{
               phase: "clone_failed",
               command_status: "timed_out",
+              operation: "git_clone",
               duration_ms: duration_ms,
               output: output
             }} = Executor.prepare(timed_payload, Path.join(root, "lease"), progress)
@@ -282,6 +283,46 @@ defmodule SymphonyElixir.Worker.ExecutorTest do
     assert_receive {:source_progress, "source_preparation", %{operation: "git_clone", status: "failed", detail: detail}}
 
     assert detail =~ "waiting for remote source"
+  end
+
+  test "maps a silent source command timeout to operation-specific non-empty evidence" do
+    fixture = git_fixture!()
+    workspace = Path.join(fixture.root, "lease")
+    bin = Path.join(fixture.root, "bin")
+    helper = Path.join(bin, "git-remote-delay")
+    File.mkdir_p!(bin)
+
+    File.write!(helper, "#!/bin/sh\nsleep 5\n")
+    File.chmod!(helper, 0o755)
+
+    previous_git_exec_path = System.get_env("GIT_EXEC_PATH")
+    System.put_env("GIT_EXEC_PATH", bin)
+
+    on_exit(fn ->
+      restore_env("GIT_EXEC_PATH", previous_git_exec_path)
+      File.rm_rf(fixture.root)
+    end)
+
+    progress = fn
+      "source_preparation", %{operation: "git_clone", status: "completed"} ->
+        git!(workspace, ["remote", "set-url", "origin", "delay::repository"])
+
+      _phase, _event ->
+        :ok
+    end
+
+    timed_payload = %{payload(fixture.remote_url) | initialize_timeout_seconds: 1}
+
+    assert {:error, :source_preparation_timeout,
+            %{
+              phase: "fetch_failed",
+              command_status: "timed_out",
+              operation: "git_fetch",
+              duration_ms: duration_ms,
+              output: "git_fetch timed out without command output"
+            }} = Executor.prepare(timed_payload, workspace, progress)
+
+    assert duration_ms >= 1_000
   end
 
   test "deepens and merges the captured default tip into an existing remote task branch" do

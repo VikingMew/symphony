@@ -366,7 +366,7 @@ defmodule SymphonyElixir.Worker.Executor do
 
       %{status: :timed_out} = result ->
         failed_source_progress(progress, "git_branch_lookup", result.detail)
-        source_timeout("fetch_failed", result)
+        source_timeout("fetch_failed", "git_branch_lookup", result)
 
       result ->
         failed_source_progress(progress, "git_branch_lookup", result.detail)
@@ -412,7 +412,7 @@ defmodule SymphonyElixir.Worker.Executor do
 
       %{status: :timed_out} = timed_out ->
         failed_source_progress(progress, operation, timed_out.detail)
-        source_timeout(phase, timed_out)
+        source_timeout(phase, operation, timed_out)
 
       failed ->
         failed_source_progress(progress, operation, failed.detail)
@@ -443,20 +443,21 @@ defmodule SymphonyElixir.Worker.Executor do
     })
   end
 
-  defp source_timeout(phase, result) do
+  defp source_timeout(phase, operation, result) do
+    output = if String.trim(result.detail) == "", do: "#{operation} timed out without command output", else: result.detail
+
     {:error, :source_preparation_timeout,
      %{
        phase: phase,
        command_status: "timed_out",
+       operation: operation,
        duration_ms: result.duration_ms,
-       output: result.detail
+       output: output
      }}
   end
 
   defp resolve_commit(ref, timeout, workspace, progress, failure) do
-    result = resolve_source_commit(ref, failure, timeout, workspace, progress)
-
-    result
+    resolve_source_commit(ref, failure, timeout, workspace, progress)
     |> trim_source_value()
   end
 
@@ -692,7 +693,7 @@ defmodule SymphonyElixir.Worker.Executor do
 
     case result do
       %{status: :cancelled} = cancelled -> cancelled
-      %{status: :timed_out} = timed_out -> source_timeout(timeout_phase, timed_out)
+      %{status: :timed_out} = timed_out -> source_timeout(timeout_phase, operation, timed_out)
       failed -> {:error, {:source_preparation_failed, failure, failed}}
     end
   end

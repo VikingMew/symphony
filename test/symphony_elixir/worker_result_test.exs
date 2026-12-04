@@ -97,12 +97,19 @@ defmodule SymphonyElixir.WorkerResultTest do
       |> Map.put("failure_evidence", %{
         "phase" => "fetch_failed",
         "command_status" => "timed_out",
+        "operation" => "git_fetch",
         "duration_ms" => 1_001,
         "output" => "fetch progress"
       })
 
     assert {:ok, validated} = WorkerResult.validate(timeout)
     assert validated["failure_evidence"]["phase"] == "fetch_failed"
+
+    assert {:error, {:invalid_worker_summary, "operation must be a non-empty string"}} =
+             WorkerResult.validate(update_in(timeout, ["failure_evidence"], &Map.delete(&1, "operation")))
+
+    assert {:error, {:invalid_worker_summary, "output must be a non-empty string"}} =
+             WorkerResult.validate(put_in(timeout, ["failure_evidence", "output"], ""))
   end
 
   test "accepts blocked source topology evidence and preserves its classification" do
