@@ -68,6 +68,8 @@ defmodule SymphonyElixir.Worker.AssignmentManagerExpiryTest do
     evidence = failure.evidence
     run = FakePersistence.get_run(assignment.run_id)
     assert run.failure_reason == "assignment_expired"
+    assert run.status == "failed"
+    assert %DateTime{} = run.finished_at
     assert run.failure_evidence["reason"] == "assignment_expired"
     assert run.failure_evidence["phase"] == "lease"
     assert run.failure_evidence["code"] == "invalid_worker_summary"
@@ -78,6 +80,43 @@ defmodule SymphonyElixir.Worker.AssignmentManagerExpiryTest do
     assert_terminal_history(assignment, run)
 
     assert evidence == run.failure_evidence
+  end
+
+  test "rejected source timeout preserves bounded original evidence in the terminal run", context do
+    assignment = seed_assignment(context, "source-rejected")
+    attempted_summary = source_timeout_summary("")
+
+    assert {:error, {:invalid_worker_summary, "output must be a non-empty string"}} =
+             AssignmentManager.record_event(
+               assignment.worker_id,
+               assignment.session_id,
+               assignment.id,
+               "task.failed",
+               %{"correlation" => assignment.correlation, "summary" => attempted_summary},
+               context.manager
+             )
+
+    rejection = AssignmentManager.current_assignment(context.manager).last_terminal_rejection
+
+    assert rejection["attempted"]["reason"] == "source_preparation_timeout"
+
+    assert rejection["attempted"]["failure_evidence"] == %{
+             "phase" => "fetch_failed",
+             "command_status" => "timed_out",
+             "operation" => "git_fetch",
+             "duration_ms" => 1_001,
+             "output" => ""
+           }
+
+    expire_assignment(context)
+    assert_late_event_rejected(context, assignment)
+
+    assert_receive {:"$gen_cast", {:worker_task_finished, "issue-126", {:failed, %RunFailure{}}}}, 1_000
+    run = FakePersistence.get_run(assignment.run_id)
+    assert run.status == "failed"
+    assert %DateTime{} = run.finished_at
+    assert run.failure_evidence["attempted"] == rejection["attempted"]
+    assert_terminal_history(assignment, run)
   end
 
   defp seed_assignment(context, suffix) do
@@ -171,6 +210,26 @@ defmodule SymphonyElixir.Worker.AssignmentManagerExpiryTest do
           "failure_detail" => detail
         }
       ]
+    }
+  end
+
+  defp source_timeout_summary(output) do
+    %{
+      "phase" => "source_preparation",
+      "outcome" => "failed",
+      "reason" => "source_preparation_timeout",
+      "occurred_at" => "2026-12-04T10:00:00Z",
+      "source_revision" => "abc123",
+      "runtime" => %{"image_tag" => "worker:test", "worker_source_revision" => "abc123"},
+      "validation_status" => "pending",
+      "gates" => [],
+      "failure_evidence" => %{
+        "phase" => "fetch_failed",
+        "command_status" => "timed_out",
+        "operation" => "git_fetch",
+        "duration_ms" => 1_001,
+        "output" => output
+      }
     }
   end
 end

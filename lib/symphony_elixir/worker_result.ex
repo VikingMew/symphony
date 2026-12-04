@@ -274,6 +274,7 @@ defmodule SymphonyElixir.WorkerResult do
   defp validate_source_failure("source_preparation_timeout", evidence) do
     with :ok <- enum(evidence, "phase", ~w(clone_failed fetch_failed checkout_failed)),
          :ok <- enum(evidence, "command_status", ~w(timed_out)),
+         :ok <- bounded_text(evidence, "operation", @max_text, true),
          :ok <- non_negative_integer(evidence, "duration_ms", true),
          do: bounded_text(evidence, "output", @max_source_output, true)
   end

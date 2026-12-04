@@ -279,17 +279,26 @@ defmodule SymphonyElixir.Worker.Runtime do
       {:ok, _} ->
         %{state | active: Map.delete(state.active, task_id)}
 
-      {:error, reason} when attempt < state.config.lifecycle_max_attempts ->
-        log_delivery_failure(active.claim, active.terminal_type, reason, attempt)
-        schedule({:retry_terminal, task_id}, state.config.lifecycle_retry_seconds)
-        put_active(state, task_id, %{active | attempts: attempt})
-
       {:error, reason} ->
-        log_delivery_failure(active.claim, active.terminal_type, reason, attempt)
-        schedule({:retry_terminal, task_id}, state.config.lifecycle_retry_seconds)
-        put_active(state, task_id, %{active | attempts: attempt})
+        if retry_terminal?(reason, attempt, state.config.lifecycle_max_attempts) do
+          log_delivery_failure(active.claim, active.terminal_type, reason, attempt)
+          schedule({:retry_terminal, task_id}, state.config.lifecycle_retry_seconds)
+          put_active(state, task_id, %{active | attempts: attempt})
+        else
+          log_delivery_stopped(active.claim, active.terminal_type, reason, attempt)
+          %{state | active: Map.delete(state.active, task_id)}
+        end
     end
   end
+
+  defp retry_terminal?(
+         {:http_error, 422, %{"error" => %{"code" => "invalid_worker_summary", "retryable" => false}}},
+         _attempt,
+         _max_attempts
+       ),
+       do: false
+
+  defp retry_terminal?(_reason, attempt, max_attempts), do: attempt < max_attempts
 
   defp active_lease_ids(state) do
     state.active
@@ -496,6 +505,34 @@ defmodule SymphonyElixir.Worker.Runtime do
         " reason=#{inspect(reason)}"
     )
   end
+
+  defp log_delivery_stopped(claim, type, reason, attempt) do
+    Logger.warning(
+      "Worker lifecycle delivery stopped" <>
+        " issue_id=#{claim["issue_id"]}" <>
+        " issue_identifier=#{get_in(claim, ["execution", "issue", "identifier"])}" <>
+        " task_id=#{claim["task_id"]}" <>
+        " lease_id=#{claim["lease_id"]}" <>
+        " event_type=#{type}" <>
+        " attempt=#{attempt}" <>
+        " reason=#{inspect(reason)}",
+      event: "worker.terminal_delivery_stopped",
+      operation: "terminal_event_delivery",
+      location: "SymphonyElixir.Worker.Runtime.deliver_terminal/2",
+      expected_shape: "terminal event accepted within lifecycle_max_attempts",
+      error_code: terminal_delivery_error_code(reason),
+      retryable: false,
+      issue_id: claim["issue_id"],
+      issue_identifier: get_in(claim, ["execution", "issue", "identifier"]),
+      run_id: claim["run_id"]
+    )
+  end
+
+  defp terminal_delivery_error_code({:http_error, _status, %{"error" => %{"code" => code}}})
+       when is_binary(code),
+       do: code
+
+  defp terminal_delivery_error_code(_reason), do: "terminal_delivery_attempts_exhausted"
 
   defp schedule(message, seconds), do: Process.send_after(self(), message, seconds * 1_000)
 end

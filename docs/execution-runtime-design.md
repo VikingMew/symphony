@@ -238,11 +238,22 @@ regression fail with `merge_base_no_progress`.
 
 A command timeout becomes executor reason
 `source_preparation_timeout`; the terminal `task.failed` summary carries phase-specific command
-evidence, actual duration, and bounded recent output. `WorkerResult.limits/0` is the single worker
-and Panel source for the 4096-byte source/output producer budget. `Worker.Command` and
+evidence, the source operation, actual duration, and bounded recent output. A command that times
+out before producing output uses the stable operation-specific text `<operation> timed out without
+command output`, while the reason, phase, operation, and any available output remain unchanged.
+`WorkerResult.limits/0` is the single worker and Panel source for the 4096-byte source/output
+producer budget. `Worker.Command` and
 `Worker.Validation.write!/2` reserve the truncation marker inside that budget, so the final UTF-8
 value including the marker never exceeds 4096 bytes. This worker summary contract does not create a
 second timeout source or change the independent run-failure persistence vocabulary.
+
+Terminal event delivery retains one event ID while the Panel reports a retryable failure and the
+configured lifecycle attempt limit has not been reached. A non-retryable
+`invalid_worker_summary` 422 stops after that rejection; any retryable failure stops at the attempt
+limit. In both cases the worker removes the assignment from its active lease heartbeat. The Panel
+has already retained the rejected summary evidence for `invalid_worker_summary`, so assignment
+expiry persists that evidence in an `assignment_expired` terminal failure. An exhausted transport
+failure uses the ordinary assignment-expiry terminal. Neither path leaves the run in `running`.
 
 Every command launched through `Worker.Command` applies the canonical `RuntimeProxy` port
 environment. This covers source preparation, project setup, required gates, and handoff. Each

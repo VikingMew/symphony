@@ -113,6 +113,7 @@ defmodule SymphonyElixir.Worker.RuntimeTest do
         failure_evidence: %{
           phase: "clone_failed",
           command_status: "timed_out",
+          operation: "git_clone",
           duration_ms: 1_002,
           output: "waiting for remote source"
         }
@@ -320,7 +321,7 @@ defmodule SymphonyElixir.Worker.RuntimeTest do
     eventually(fn -> Enum.any?(state().heartbeats, &(&1.active_leases == [])) end)
   end
 
-  test "terminal delivery remains pending after the configured attempt limit and recovers", %{config: config} do
+  test "terminal delivery stops after the configured attempt limit", %{config: config} do
     Agent.update(FakeClient, fn state ->
       outcomes = [
         {:error, {:http_error, 503, "unavailable"}},
@@ -342,13 +343,39 @@ defmodule SymphonyElixir.Worker.RuntimeTest do
     eventually(fn -> terminal_count("task-1") == 3 end)
 
     send(runtime, :heartbeat)
-    eventually(fn -> Enum.any?(state().heartbeats, &(&1.active_leases == ["lease-task-1"])) end)
+    eventually(fn -> Enum.any?(state().heartbeats, &(&1.active_leases == [])) end)
 
     send(runtime, {:retry_terminal, "task-1"})
-    eventually(fn -> terminal_count("task-1") == 4 end)
+    :sys.get_state(runtime)
+    assert terminal_count("task-1") == 3
     ids = for {"task-1", "task.completed", payload} <- state().events, do: payload["event_id"]
     assert [id] = Enum.uniq(ids)
     assert {:ok, ^id} = Ecto.UUID.cast(id)
+  end
+
+  test "non-retryable invalid summary stops terminal delivery immediately", %{config: config} do
+    rejection =
+      {:error,
+       {:http_error, 422,
+        %{
+          "error" => %{
+            "code" => "invalid_worker_summary",
+            "message" => "output must be a non-empty string",
+            "retryable" => false
+          }
+        }}}
+
+    Agent.update(FakeClient, fn state ->
+      %{state | claims: [claim("task-1", false)], outcomes: %{"task.completed" => [rejection, {:ok, %{}}]}}
+    end)
+
+    runtime = start_runtime(config)
+    assert_receive {:executing, "task-1", _executor}, 1_000
+    eventually(fn -> terminal_count("task-1") == 1 end)
+
+    send(runtime, {:retry_terminal, "task-1"})
+    :sys.get_state(runtime)
+    assert terminal_count("task-1") == 1
 
     send(runtime, :heartbeat)
     eventually(fn -> Enum.any?(state().heartbeats, &(&1.active_leases == [])) end)
@@ -453,6 +480,7 @@ defmodule SymphonyElixir.Worker.RuntimeTest do
     assert summary["failure_evidence"] == %{
              phase: "clone_failed",
              command_status: "timed_out",
+             operation: "git_clone",
              duration_ms: 1_002,
              output: "waiting for remote source"
            }

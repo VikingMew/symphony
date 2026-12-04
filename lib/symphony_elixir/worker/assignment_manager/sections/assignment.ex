@@ -380,6 +380,7 @@ defmodule SymphonyElixir.Worker.AssignmentManager.Sections.Assignment do
         metadata =
           [{"phase", :phase}, {"outcome", :outcome}, {"reason", :reason}, {"validation_status", :validation_status}]
           |> Enum.reduce(%{}, &put_attempted_metadata(&1, summary, &2))
+          |> put_attempted_failure_evidence(summary)
 
         case map_get(summary, "gates", :gates) do
           gates when is_list(gates) -> Map.put(metadata, "gates", attempted_gate_metadata(gates))
@@ -388,6 +389,27 @@ defmodule SymphonyElixir.Worker.AssignmentManager.Sections.Assignment do
       end
 
       defp attempted_summary_metadata(_summary), do: %{}
+
+      defp put_attempted_failure_evidence(metadata, summary) do
+        case map_get(summary, "failure_evidence", :failure_evidence) do
+          evidence when is_map(evidence) ->
+            attempted =
+              [
+                {"phase", :phase},
+                {"command_status", :command_status},
+                {"operation", :operation},
+                {"duration_ms", :duration_ms},
+                {"output", :output},
+                {"detail", :detail}
+              ]
+              |> Enum.reduce(%{}, &put_attempted_metadata(&1, evidence, &2))
+
+            Map.put(metadata, "failure_evidence", attempted)
+
+          _other ->
+            metadata
+        end
+      end
 
       defp attempted_gate_metadata(gates) do
         gates
