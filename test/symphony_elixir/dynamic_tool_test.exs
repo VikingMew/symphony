@@ -5,6 +5,8 @@ defmodule SymphonyElixir.Codex.DynamicToolTest do
   alias SymphonyElixir.Codex.LinearToolAudit.PanelRecorder
   alias SymphonyElixir.Linear.Issue
 
+  @valid_body Path.expand("../fixtures/pull_request_body.md", __DIR__) |> File.read!()
+
   test "tool_specs advertises restricted task and pull request tools" do
     specs = DynamicTool.tool_specs()
     assert %{"inputSchema" => %{"type" => "object", "properties" => read_props}} = Enum.find(specs, &(&1["name"] == "linear_task_read"))
@@ -52,7 +54,7 @@ defmodule SymphonyElixir.Codex.DynamicToolTest do
 
   test "create_pull_request is restricted to implementation and passes Codex content to the backend" do
     issue = %Issue{id: "issue-1", identifier: "SYM-1", branch_name: "feature/sym-1"}
-    payload = %{"title" => "SYM-1: Ship", "body" => "#### Summary\n\n- shipped\n\nFixes SYM-1"}
+    payload = %{"title" => "SYM-1: Ship", "body" => @valid_body}
 
     response =
       DynamicTool.execute("create_pull_request", payload,
@@ -78,8 +80,19 @@ defmodule SymphonyElixir.Codex.DynamicToolTest do
       )
 
     assert response["success"]
-    assert Jason.decode!(response["output"])["url"] == "https://github.com/acme/app/pull/1"
-    assert is_binary(Jason.decode!(response["output"])["completion_proof"])
+    result = Jason.decode!(response["output"])
+
+    expected_proof =
+      :crypto.mac(
+        :hmac,
+        :sha256,
+        "proof-secret",
+        "thread-1-turn-1" <> <<0>> <> "https://github.com/acme/app/pull/1"
+      )
+      |> Base.url_encode64(padding: false)
+
+    assert result["url"] == "https://github.com/acme/app/pull/1"
+    assert result["completion_proof"] == expected_proof
 
     rejected =
       DynamicTool.execute("create_pull_request", payload,
