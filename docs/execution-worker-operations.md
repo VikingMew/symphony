@@ -26,8 +26,9 @@ stops the session before running required gates and handoff commands.
 Execution ownership is deliberately exclusive. The default centralized Panel combines control
 with local execution, so its image contains Codex and its service mounts `codex_home`. The
 published worker-mode Panel is pure control: it is built with `SYMPHONY_EMBED_CODEX=false`, has no
-Node/Codex runtime or `CODEX_HOME`, and does not mount Codex credentials. The `execution-worker`
-image always contains Codex. Its `execution_worker_codex` volume stores configuration, logs, and
+Codex binary or `CODEX_HOME`, and does not mount Codex credentials. The `execution-worker` image
+contains the checksum-verified standalone Codex binary and no Codex-provided Node.js, npm, or npx
+runtime. Its `execution_worker_codex` volume stores configuration, logs, and
 session data, while `compose.host-override.yaml` binds the host's live `auth.json` over the deeper
 `/home/symphony/.codex/auth.json` path.
 
@@ -94,8 +95,9 @@ host-key policy for that URL form. Other hosts and SSH URL forms retain their no
 
 The worker joins `worker_control` to reach only `http://symphony:4000/api/worker/v1/*`; it does not
 join the database network. Its `worker_egress` network must be restricted by the deployment
-firewall or the configured HTTP proxy to Codex, the configured Git/PR host, Linear, Hex, npm,
-Debian and GitHub release registries required to build this repository.
+firewall or the configured HTTP proxy to Codex, the configured Git/PR host, Linear, Hex,
+Debian and GitHub release registries required to build this repository. The Codex image install
+uses the GitHub release registry and does not require npm registry egress.
 Set `SYMPHONY_EXECUTION_WORKER_NO_PROXY` only to the Panel service and loopback names. Treat an
 unrestricted `worker_egress` network as a failed production preflight.
 
@@ -117,6 +119,12 @@ docker compose -f compose.yaml -f compose.host-override.yaml --env-file .env run
 
 The image installs mise `2025.8.16` and links its preinstalled Erlang `28` and Elixir
 `1.19.5-otp-28` runtimes at build time. Runtime setup never downloads a language toolchain.
+It installs Codex `0.156.0` directly from the official Linux musl archive: `amd64` selects
+`x86_64-unknown-linux-musl` with SHA-256
+`3d49d9af25a5168cfc51e50e520ab238b23083c259ae7c14f89b007cb2545c7b`, while `arm64` selects
+`aarch64-unknown-linux-musl` with SHA-256
+`77d17a672617a7fd3777ca9d2edffdc0ccd190907881bff3fb4aed4b214ac5a2`. Upgrades update the root
+`CODEX_VERSION` and both checksum arguments together before publication.
 `MIX_HOME`, `HEX_HOME`, `MISE_CACHE_DIR`, and `XDG_CACHE_HOME` all point into the writable
 `/worker/cache` volume;
 project build output remains in the writable `/worker/workspaces` volume while the root filesystem

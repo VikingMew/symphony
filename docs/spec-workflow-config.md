@@ -315,12 +315,15 @@ The selector values come from `SymphonyElixir.Codex.ModelCatalog`, captured from
 Codex version by an initialized `codex app-server` `model/list` request with
 `includeHidden=false` and `limit=100`. The snapshot rows are:
 
-`Dockerfile:5` `ARG CODEX_VERSION` is the sole definition point for changing the Codex CLI
-version. Any change to that argument MUST re-derive the `SymphonyElixir.Codex.ModelCatalog`
-snapshot from the resulting Codex-capable image. The same pull request MUST update the snapshot's
+`Dockerfile:4` `ARG CODEX_VERSION` is the sole definition point for changing the Codex CLI
+version. The shared standalone-binary stage maps `amd64` to `x86_64-unknown-linux-musl` and
+`arm64` to `aarch64-unknown-linux-musl`; `CODEX_AMD64_SHA256` and `CODEX_ARM64_SHA256` pin the two
+official release archives and are verified before extraction. Any version change MUST update both
+checksums in the same pull request and re-derive the `SymphonyElixir.Codex.ModelCatalog` snapshot
+from the resulting Codex-capable image. That pull request MUST update the snapshot's
 `codex_version`, model rows, and supported reasoning efforts, and update the `codex-cli` version
 and schema-generation command in the evidence above. Follow the Codex version-bump checklist in
-`docs/compose.md` for the required capture and selector acceptance procedure.
+`docs/compose.md` for the required pin, capture, and selector acceptance procedure.
 
 | model | label | default effort | supported efforts |
 | --- | --- | --- | --- |

@@ -11,33 +11,87 @@ defmodule SymphonyElixir.ExecutionWorkerDeploymentTest do
                         Path.expand("../../lib/symphony_elixir_web/controllers/worker_api_controller.ex", __DIR__)
                       ] ++ Path.wildcard(Path.expand("../../lib/symphony_elixir/host_probe/*.ex", __DIR__))
   @dockerfile Path.expand("../../Dockerfile", __DIR__)
+  @live_e2e_dockerfile Path.expand("../support/live_e2e_docker/Dockerfile", __DIR__)
+  @live_e2e_compose Path.expand("../support/live_e2e_docker/docker-compose.yml", __DIR__)
+  @live_e2e_test Path.expand("live_e2e_test.exs", __DIR__)
   @mise Path.expand("../../mise.toml", __DIR__)
   @publish_workflow Path.expand("../../.github/workflows/publish-image.yml", __DIR__)
   @published_compose Path.expand("../../compose.worker-release.yaml", __DIR__)
   @quality_workflow Path.expand("../../.github/workflows/make-all.yml", __DIR__)
 
-  test "shared Codex stage installs the exact supported version" do
+  test "shared Codex stage installs the checksum-verified standalone binary" do
     dockerfile = File.read!(@dockerfile)
     [_, codex_version] = Regex.run(~r/^ARG CODEX_VERSION=(\S+)$/m, dockerfile)
 
     assert codex_version == "0.156.0"
     assert "codex-cli #{codex_version}" == ModelCatalog.source_evidence().codex_version
-    assert dockerfile =~ ~s(npm install --global "@openai/codex@${CODEX_VERSION}")
+
+    assert dockerfile =~
+             "ARG CODEX_AMD64_SHA256=3d49d9af25a5168cfc51e50e520ab238b23083c259ae7c14f89b007cb2545c7b"
+
+    assert dockerfile =~
+             "ARG CODEX_ARM64_SHA256=77d17a672617a7fd3777ca9d2edffdc0ccd190907881bff3fb4aed4b214ac5a2"
+
+    assert dockerfile =~ "amd64) codex_target=x86_64-unknown-linux-musl"
+    assert dockerfile =~ "arm64) codex_target=aarch64-unknown-linux-musl"
+    assert dockerfile =~ ~s(echo "unsupported Codex TARGETARCH: $TARGETARCH" >&2; exit 1)
+
+    assert dockerfile =~
+             ~s(https://github.com/openai/codex/releases/download/rust-v${CODEX_VERSION}/${codex_archive})
+
+    assert dockerfile =~ "sha256sum --check --strict"
+    assert dockerfile =~ ~s(install -m 755 "/tmp/codex-${codex_target}" /usr/local/bin/codex)
     assert dockerfile =~ "FROM toolchain AS worker"
     assert dockerfile =~ "ARG SYMPHONY_EMBED_CODEX=true"
     assert dockerfile =~ "FROM toolchain AS symphony-base"
     assert dockerfile =~ "FROM symphony-${SYMPHONY_EMBED_CODEX} AS symphony"
-    assert length(Regex.scan(~r/COPY --from=codex \/usr\/local\/lib\/node_modules/, dockerfile)) == 3
+    assert length(Regex.scan(~r/COPY --from=codex \/usr\/local\/bin\/codex/, dockerfile)) == 3
+
+    codex_stage = stage_body(dockerfile, "codex")
+    checksum_offset = :binary.match(codex_stage, "sha256sum --check --strict") |> elem(0)
+    extraction_offset = :binary.match(codex_stage, "tar --extract --gzip") |> elem(0)
+    assert checksum_offset < extraction_offset
   end
 
   test "Panel target selects Codex ownership at build time" do
     dockerfile = File.read!(@dockerfile)
+    base = stage_body(dockerfile, "symphony-base")
+    without_codex = stage_body(dockerfile, "symphony-false")
     with_codex = stage_body(dockerfile, "symphony-true")
 
     assert with_codex =~ "ENV CODEX_HOME=/home/symphony/.codex"
-    assert with_codex =~ "COPY --from=codex /usr/local/bin/node"
-    assert with_codex =~ "COPY --from=codex /usr/local/lib/node_modules"
+    assert with_codex =~ "COPY --from=codex /usr/local/bin/codex /usr/local/bin/codex"
     assert with_codex =~ ~s(VOLUME ["/home/symphony/.codex"])
+    assert String.contains?(base, "CODEX_HOME") == false
+    assert String.contains?(base, "/home/symphony/.codex") == false
+    assert String.contains?(base, "COPY --from=codex") == false
+    assert String.contains?(without_codex, "CODEX_HOME") == false
+    assert String.contains?(without_codex, "COPY --from=codex") == false
+  end
+
+  test "live E2E worker receives the root Codex version and checksum pins" do
+    dockerfile = File.read!(@dockerfile)
+    live_dockerfile = File.read!(@live_e2e_dockerfile)
+    live_compose = File.read!(@live_e2e_compose)
+    live_test = File.read!(@live_e2e_test)
+
+    assert length(Regex.scan(~r/^ARG CODEX_VERSION=/m, dockerfile <> live_dockerfile)) == 1
+
+    for argument <- ["CODEX_VERSION", "CODEX_AMD64_SHA256", "CODEX_ARM64_SHA256"] do
+      assert live_dockerfile =~ ~r/^ARG #{argument}$/m
+      assert length(Regex.scan(~r/^        #{argument}: \$\{SYMPHONY_LIVE_#{argument}:\?\}$/m, live_compose)) == 2
+      assert live_test =~ ~s|Map.fetch!(codex_build_args, "#{argument}")|
+    end
+
+    assert live_dockerfile =~ "amd64) codex_target=x86_64-unknown-linux-musl"
+    assert live_dockerfile =~ "arm64) codex_target=aarch64-unknown-linux-musl"
+    assert live_dockerfile =~ "sha256sum --check --strict"
+    assert live_dockerfile =~ ~s(install -m 755 "/tmp/codex-${codex_target}" /usr/local/bin/codex)
+
+    forbidden_installation =
+      ~r/npm install.*@openai\/codex|codex\.js|\/usr\/local\/bin\/node|npm-cli\.js|npx-cli\.js|\/usr\/local\/lib\/node_modules/
+
+    assert Regex.match?(forbidden_installation, dockerfile <> live_dockerfile) == false
   end
 
   test "all Codex targets inherit one pinned mise-managed Elixir toolchain" do
@@ -107,6 +161,10 @@ defmodule SymphonyElixir.ExecutionWorkerDeploymentTest do
     assert workflow =~ "--tmpfs /worker/cache:rw,exec,mode=1777"
     assert workflow =~ "--tmpfs /worker/workspaces:rw,exec,mode=1777"
     assert workflow =~ "mise exec -- mix --version"
+    assert length(Regex.scan(~r/! command -v node && ! command -v npm && ! command -v npx/, workflow)) == 8
+    assert length(Regex.scan(~r/&& command -v codex &&/, workflow)) == 5
+    assert length(Regex.scan(~r/codex app-server --help/, workflow)) == 5
+    assert length(Regex.scan(~r/codex --version/, workflow)) == 5
     assert workflow =~ "mix format --check-formatted"
     assert workflow =~ "Formatting: drift detected"
     assert workflow =~ "needs: [quality-gate, publish]"
@@ -325,7 +383,7 @@ defmodule SymphonyElixir.ExecutionWorkerDeploymentTest do
     assert workflow =~
              "docker build --target symphony --build-arg SYMPHONY_EMBED_CODEX=false"
 
-    assert workflow =~ "! command -v node && ! command -v codex"
+    assert workflow =~ "! command -v node && ! command -v npm && ! command -v npx && ! command -v codex"
     assert panel =~ "SYMPHONY_EXECUTION_MODE: worker"
     assert panel =~ "volumes: !override"
     assert panel =~ "gh_config:/home/symphony/.config/gh"
@@ -340,7 +398,7 @@ defmodule SymphonyElixir.ExecutionWorkerDeploymentTest do
     override_model = YamlElixir.read_from_file!(@host_override)
 
     assert worker_image =~ "CODEX_HOME=/home/symphony/.codex"
-    assert worker_image =~ "COPY --from=codex /usr/local/lib/node_modules"
+    assert worker_image =~ "COPY --from=codex /usr/local/bin/codex /usr/local/bin/codex"
     assert worker_service =~ "execution_worker_codex:/home/symphony/.codex"
 
     assert override_model == %{

@@ -13,6 +13,7 @@ defmodule SymphonyElixir.LiveE2ETest do
   @docker_worker_count 2
   @docker_support_dir Path.expand("../support/live_e2e_docker", __DIR__)
   @docker_compose_file Path.join(@docker_support_dir, "docker-compose.yml")
+  @root_dockerfile Path.expand("../../Dockerfile", __DIR__)
   @result_file "LIVE_E2E_RESULT.txt"
   @live_e2e_skip_reason if(System.get_env("SYMPHONY_RUN_LIVE_E2E") != "1",
                           do: "set SYMPHONY_RUN_LIVE_E2E=1 to enable the real Linear/Codex end-to-end test"
@@ -716,9 +717,18 @@ defmodule SymphonyElixir.LiveE2ETest do
 
   defp docker_compose_env(worker_ports, auth_json_path, authorized_key_path)
        when is_list(worker_ports) and is_binary(auth_json_path) and is_binary(authorized_key_path) do
+    codex_build_args =
+      @root_dockerfile
+      |> File.read!()
+      |> then(&Regex.scan(~r/^ARG (CODEX_(?:VERSION|AMD64_SHA256|ARM64_SHA256))=(\S+)$/m, &1))
+      |> Map.new(fn [_, name, value] -> {name, value} end)
+
     [
       {"SYMPHONY_LIVE_DOCKER_AUTH_JSON", auth_json_path},
       {"SYMPHONY_LIVE_DOCKER_AUTHORIZED_KEY", authorized_key_path},
+      {"SYMPHONY_LIVE_CODEX_VERSION", Map.fetch!(codex_build_args, "CODEX_VERSION")},
+      {"SYMPHONY_LIVE_CODEX_AMD64_SHA256", Map.fetch!(codex_build_args, "CODEX_AMD64_SHA256")},
+      {"SYMPHONY_LIVE_CODEX_ARM64_SHA256", Map.fetch!(codex_build_args, "CODEX_ARM64_SHA256")},
       {"SYMPHONY_LIVE_DOCKER_WORKER_1_PORT", Integer.to_string(Enum.at(worker_ports, 0))},
       {"SYMPHONY_LIVE_DOCKER_WORKER_2_PORT", Integer.to_string(Enum.at(worker_ports, 1))}
     ]
