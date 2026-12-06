@@ -193,7 +193,7 @@ defmodule SymphonyElixir.AppServerStartupTest do
       write_workflow_file!(Workflow.workflow_file_path(),
         workspace_root: workspace_root,
         codex_command: "#{codex_binary} app-server",
-        codex_model: "gpt-5.5",
+        codex_model: "gpt-6-luna",
         codex_reasoning_effort: "xhigh"
       )
 
@@ -221,7 +221,7 @@ defmodule SymphonyElixir.AppServerStartupTest do
                  |> Jason.decode!()
                  |> then(fn payload ->
                    payload["method"] == "turn/start" &&
-                     get_in(payload, ["params", "model"]) == "gpt-5.5" &&
+                     get_in(payload, ["params", "model"]) == "gpt-6-luna" &&
                      get_in(payload, ["params", "effort"]) == "xhigh"
                  end)
                else

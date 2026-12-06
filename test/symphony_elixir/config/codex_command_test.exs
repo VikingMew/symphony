@@ -7,7 +7,7 @@ defmodule SymphonyElixir.Config.CodexCommandTest do
   test "migration promotes missing selectors and rewrites both workflow representations" do
     config = %{
       "codex" => %{
-        "command" => "codex --config 'model=\"gpt-5.5\"' -c model_reasoning_effort=xhigh app-server"
+        "command" => "codex --config 'model=\"gpt-6-luna\"' -c model_reasoning_effort=xhigh app-server"
       }
     }
 
@@ -15,7 +15,7 @@ defmodule SymphonyElixir.Config.CodexCommandTest do
 
     assert migrated["codex"] == %{
              "command" => "codex app-server",
-             "model" => "gpt-5.5",
+             "model" => "gpt-6-luna",
              "reasoning_effort" => "xhigh"
            }
 
@@ -28,8 +28,8 @@ defmodule SymphonyElixir.Config.CodexCommandTest do
   test "migration preserves explicit selectors and removes every legacy override" do
     config = %{
       "codex" => %{
-        "command" => "codex --config network_access=true -m gpt-5.5 --config=model_reasoning_effort=xhigh app-server",
-        "model" => "gpt-5.6-sol",
+        "command" => "codex --config network_access=true -m gpt-6-luna --config=model_reasoning_effort=xhigh app-server",
+        "model" => "gpt-6.1-sol",
         "reasoning_effort" => "high"
       }
     }
@@ -39,7 +39,7 @@ defmodule SymphonyElixir.Config.CodexCommandTest do
     assert get_in(migrated, ["codex", "command"]) ==
              "codex --config network_access=true app-server"
 
-    assert get_in(migrated, ["codex", "model"]) == "gpt-5.6-sol"
+    assert get_in(migrated, ["codex", "model"]) == "gpt-6.1-sol"
     assert get_in(migrated, ["codex", "reasoning_effort"]) == "high"
 
     raw = Workflow.to_markdown(migrated, "Existing selector prompt")
@@ -51,8 +51,8 @@ defmodule SymphonyElixir.Config.CodexCommandTest do
   test "reported persisted workflow outcomes follow selector precedence" do
     existing = %{
       "codex" => %{
-        "command" => "codex -c model=gpt-5.5 -c model_reasoning_effort=xhigh app-server",
-        "model" => "gpt-5.6-sol",
+        "command" => "codex -c model=gpt-6-luna -c model_reasoning_effort=xhigh app-server",
+        "model" => "gpt-6.1-sol",
         "reasoning_effort" => "high"
       }
     }
@@ -61,13 +61,13 @@ defmodule SymphonyElixir.Config.CodexCommandTest do
 
     assert symphony["codex"] == %{
              "command" => "codex app-server",
-             "model" => "gpt-5.6-sol",
+             "model" => "gpt-6.1-sol",
              "reasoning_effort" => "high"
            }
 
     missing = %{
       "codex" => %{
-        "command" => "codex -c model=gpt-5.5 -c model_reasoning_effort=xhigh app-server"
+        "command" => "codex -c model=gpt-6-luna -c model_reasoning_effort=xhigh app-server"
       }
     }
 
@@ -76,7 +76,7 @@ defmodule SymphonyElixir.Config.CodexCommandTest do
 
       assert migrated["codex"] == %{
                "command" => "codex app-server",
-               "model" => "gpt-5.5",
+               "model" => "gpt-6-luna",
                "reasoning_effort" => "xhigh"
              }
     end
@@ -86,7 +86,7 @@ defmodule SymphonyElixir.Config.CodexCommandTest do
     instance = %{
       "config" => %{
         "codex" => %{
-          "command" => "codex -c model=gpt-5.5 -c model_reasoning_effort=xhigh app-server"
+          "command" => "codex -c model=gpt-6-luna -c model_reasoning_effort=xhigh app-server"
         }
       },
       "prompt_body" => "Prompt"
@@ -94,7 +94,7 @@ defmodule SymphonyElixir.Config.CodexCommandTest do
 
     assert {:changed, migrated_instance} = CodexCommand.migrate_instance(instance)
     assert get_in(migrated_instance, ["config", "codex", "command"]) == "codex app-server"
-    assert get_in(migrated_instance, ["config", "codex", "model"]) == "gpt-5.5"
+    assert get_in(migrated_instance, ["config", "codex", "model"]) == "gpt-6-luna"
     assert get_in(migrated_instance, ["config", "codex", "reasoning_effort"]) == "xhigh"
 
     conflict = %{

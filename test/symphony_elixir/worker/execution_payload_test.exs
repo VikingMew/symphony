@@ -16,7 +16,7 @@ defmodule SymphonyElixir.Worker.ExecutionPayloadTest do
     assert execution["checkout_depth"] == 3
     assert execution["initialize_timeout_seconds"] == 61
     assert execution["codex"]["command"] == "codex app-server"
-    assert execution["codex"]["model"] == "gpt-5.5"
+    assert execution["codex"]["model"] == "gpt-6-luna"
     assert execution["codex"]["reasoning_effort"] == "xhigh"
     assert execution["codex"]["thread_sandbox"] == "danger-full-access"
     assert execution["codex"]["turn_sandbox_policy"] == %{"type" => "dangerFullAccess"}
@@ -99,7 +99,7 @@ defmodule SymphonyElixir.Worker.ExecutionPayloadTest do
       },
       "codex" => %{
         "command" => "codex app-server",
-        "model" => "gpt-5.5",
+        "model" => "gpt-6-luna",
         "reasoning_effort" => "xhigh",
         "pre_start_commands" => [],
         "approval_policy" => "never",

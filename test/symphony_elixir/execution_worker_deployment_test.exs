@@ -23,14 +23,14 @@ defmodule SymphonyElixir.ExecutionWorkerDeploymentTest do
     dockerfile = File.read!(@dockerfile)
     [_, codex_version] = Regex.run(~r/^ARG CODEX_VERSION=(\S+)$/m, dockerfile)
 
-    assert codex_version == "0.156.0"
+    assert codex_version == "0.174.0"
     assert "codex-cli #{codex_version}" == ModelCatalog.source_evidence().codex_version
 
     assert dockerfile =~
-             "ARG CODEX_AMD64_SHA256=3d49d9af25a5168cfc51e50e520ab238b23083c259ae7c14f89b007cb2545c7b"
+             "ARG CODEX_AMD64_SHA256=f724403204e9c42ce4d4f7d4a3de15b1d7aadb267cd0dd86e1f8d6e6da54aca1"
 
     assert dockerfile =~
-             "ARG CODEX_ARM64_SHA256=77d17a672617a7fd3777ca9d2edffdc0ccd190907881bff3fb4aed4b214ac5a2"
+             "ARG CODEX_ARM64_SHA256=0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f"
 
     assert dockerfile =~ "amd64) codex_target=x86_64-unknown-linux-musl"
     assert dockerfile =~ "arm64) codex_target=aarch64-unknown-linux-musl"

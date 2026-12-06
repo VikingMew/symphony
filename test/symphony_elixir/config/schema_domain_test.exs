@@ -53,7 +53,7 @@ defmodule SymphonyElixir.Config.SchemaDomainTest do
     assert Config.settings!().codex.stall_timeout_ms == 0
 
     write_workflow_file!(Workflow.workflow_file_path(),
-      codex_command: "codex --config 'model=\"gpt-5.5\"' app-server",
+      codex_command: "codex --config 'model=\"gpt-6-luna\"' app-server",
       codex_pre_start_commands: ["source ~/.nvs/nvs.sh", "nvs use 22 >/dev/null"]
     )
 

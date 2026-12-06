@@ -11,7 +11,7 @@ analytics:
 codex:
   approval_policy: "never"
   command: "codex app-server"
-  model: "gpt-5.5"
+  model: "gpt-6-luna"
   reasoning_effort: "xhigh"
   thread_sandbox: "danger-full-access"
   turn_sandbox_policy:

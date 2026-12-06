@@ -165,7 +165,7 @@ defmodule SymphonyElixir.Config.SchemaTest do
              Schema.parse(%{"codex" => %{"command" => "codex app-server", "model" => "gpt-future"}})
 
     assert message =~ "codex.model must be one of:"
-    assert message =~ "gpt-5.5"
+    assert message =~ "gpt-6-luna"
 
     assert {:error, {:invalid_workflow_config, message}} =
              Schema.parse(%{"codex" => %{"command" => "codex app-server", "reasoning_effort" => "warp"}})
@@ -177,12 +177,12 @@ defmodule SymphonyElixir.Config.SchemaTest do
              Schema.parse(%{
                "codex" => %{
                  "command" => "codex app-server",
-                 "model" => "gpt-5.5",
+                 "model" => "gpt-6-luna",
                  "reasoning_effort" => "ultra"
                }
              })
 
-    assert message =~ "codex.reasoning_effort must be one of low, medium, high, xhigh for model gpt-5.5"
+    assert message =~ "codex.reasoning_effort must be one of low, medium, high, xhigh, max for model gpt-6-luna"
 
     assert {:error, {:invalid_workflow_config, message}} =
              Schema.parse(%{
@@ -201,14 +201,14 @@ defmodule SymphonyElixir.Config.SchemaTest do
       "codex.command must not set model; use the Settings / Runtime Codex model selector"
 
     for command <- [
-          "codex -c model=gpt-5.5 app-server",
-          "codex --config 'model=\"gpt-5.5\"' app-server",
-          "codex -cmodel=gpt-5.5 app-server",
-          "codex -c=model=gpt-5.5 app-server",
-          "codex --config=model=gpt-5.5 app-server",
-          "codex -m gpt-5.5 app-server",
-          "codex -m=gpt-5.5 app-server",
-          "codex --model=gpt-5.5 app-server"
+          "codex -c model=gpt-6-luna app-server",
+          "codex --config 'model=\"gpt-6-luna\"' app-server",
+          "codex -cmodel=gpt-6-luna app-server",
+          "codex -c=model=gpt-6-luna app-server",
+          "codex --config=model=gpt-6-luna app-server",
+          "codex -m gpt-6-luna app-server",
+          "codex -m=gpt-6-luna app-server",
+          "codex --model=gpt-6-luna app-server"
         ] do
       assert Schema.parse(%{"codex" => %{"command" => command}}) ==
                {:error, {:invalid_workflow_config, model_message}}

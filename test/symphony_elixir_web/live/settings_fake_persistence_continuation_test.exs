@@ -85,7 +85,7 @@ defmodule SymphonyElixirWeb.Live.SettingsFakePersistenceContinuationTest do
     assert html =~ "GPT-6-Astra (default medium)"
     assert html =~ "GPT-6-Sol (default medium)"
     assert html =~ "GPT-6-Luna (default medium)"
-    assert html =~ "GPT-5.5"
+    assert html =~ "GPT-6-Luna"
     assert html =~ "GPT-5.3-Codex-Spark" == false
     assert html =~ "Use Codex default"
     assert html =~ "Use selected model or Codex default"

@@ -38,8 +38,11 @@ portable package 导入在同一事务内写两个 workflow scope；单独保存
   Agents/Runtime 直接保存 singleton，不要求 project，也不随 project selector 改变。Projects form 只包含
   tracker/repository/source/setup/cleanup，因此 project save 不会提交或改变 instance 字段。
 - Runtime model/effort 可选集来自 `SymphonyElixir.Codex.ModelCatalog`。该 code-owned catalog
-  与 `Dockerfile` 的 exact bundled `CODEX_VERSION` pin（当前 `0.156.0`）同步派生；升级 CLI
-  需要重建镜像并同步 catalog。从 Runtime 或 Import 保存当前 catalog 的值属于 workflow 配置热更新。
+  与 `Dockerfile` 的 exact bundled `CODEX_VERSION` pin（当前 `0.174.0`）同步派生；升级 CLI
+  需要重建镜像并同步 catalog。当前 snapshot 包含 `gpt-6.2-sol`、`gpt-6.2-astra`、
+  `gpt-6.1-terra`、`gpt-6.1-sol`、`gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna` 和
+  `gpt-5.6-luna`；同一 CLI 已接受其全部 46 个 model/effort 组合。从 Runtime 或 Import 保存当前
+  catalog 的值属于 workflow 配置热更新。
 - 保存成功后，持久化边界在返回成功前发布所有 project 的完整 derived snapshot；发布失败会返回显式错误，页面不会误报 runtime refreshed。
 - Projects save 在一个 durable transaction 内提交 project metadata 与 canonical project workflow，
   commit 后只发布一次完整 snapshot。发布失败返回 typed `runtime_publication_failed`，保留已经提交的

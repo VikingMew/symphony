@@ -97,7 +97,7 @@ defmodule SymphonyElixir.Orchestrator.EventsTest do
            }
 
     assert Map.has_key?(payload, "repository") == false
-    assert payload["codex"]["model"] == "gpt-5.5"
+    assert payload["codex"]["model"] == "gpt-6-luna"
     assert payload["codex"]["reasoning_effort"] == "xhigh"
     assert payload["limits"]["stall_timeout_ms"] == 600_000
     assert payload["limits"]["initialize_timeout_ms"] == 61_001
@@ -200,7 +200,7 @@ defmodule SymphonyElixir.Orchestrator.EventsTest do
         },
         "workspace" => %{"initialize_timeout_ms" => 60_000},
         "codex" => %{
-          "model" => "gpt-5.5",
+          "model" => "gpt-6-luna",
           "reasoning_effort" => "xhigh"
         }
       },

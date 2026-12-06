@@ -142,7 +142,7 @@ defmodule Mix.Tasks.Symphony.PostgresSmoke do
       put_in(
         loaded.config,
         ["codex", "command"],
-        "codex -c model=gpt-5.5 -c model_reasoning_effort=xhigh app-server"
+        "codex -c model=gpt-6-luna -c model_reasoning_effort=xhigh app-server"
       )
       |> update_in(["codex"], &Map.drop(&1, ["model", "reasoning_effort"]))
 
@@ -150,14 +150,14 @@ defmodule Mix.Tasks.Symphony.PostgresSmoke do
       loaded.config
       |> put_in(
         ["codex", "command"],
-        "codex --model gpt-5.5 --config model_reasoning_effort=xhigh app-server"
+        "codex --model gpt-6-luna --config model_reasoning_effort=xhigh app-server"
       )
-      |> put_in(["codex", "model"], "gpt-5.6-sol")
+      |> put_in(["codex", "model"], "gpt-6.1-sol")
       |> put_in(["codex", "reasoning_effort"], "high")
 
     expected = [
-      codex_selector_row(0, "codex-missing", missing, "Missing selectors", "gpt-5.5", "xhigh"),
-      codex_selector_row(1, "codex-explicit", explicit, "Explicit selectors", "gpt-5.6-sol", "high")
+      codex_selector_row(0, "codex-missing", missing, "Missing selectors", "gpt-6-luna", "xhigh"),
+      codex_selector_row(1, "codex-explicit", explicit, "Explicit selectors", "gpt-6.1-sol", "high")
     ]
 
     Enum.each(expected, &insert_current_workflow!(repo, &1))
@@ -235,7 +235,7 @@ defmodule Mix.Tasks.Symphony.PostgresSmoke do
 
     %{"config" => instance_config} = fetch_setting(repo, "instance_workflow")
     "codex app-server" = get_in(instance_config, ["codex", "command"])
-    "gpt-5.5" = get_in(instance_config, ["codex", "model"])
+    "gpt-6-luna" = get_in(instance_config, ["codex", "model"])
     "xhigh" = get_in(instance_config, ["codex", "reasoning_effort"])
     Mix.shell().info("smoke codex_selector_migration result=PASS")
   end

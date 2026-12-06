@@ -62,10 +62,10 @@ only machine-specific worker binds, currently the host `auth.json` bind. It does
 build, profile, service identity, execution mode, network, pull policy, or release-shape values.
 
 Every Codex-capable image copies only `/usr/local/bin/codex` from the shared standalone-binary
-stage. That stage pins Codex `0.156.0`, maps `amd64` to `x86_64-unknown-linux-musl` with SHA-256
-`3d49d9af25a5168cfc51e50e520ab238b23083c259ae7c14f89b007cb2545c7b`, maps `arm64` to
+stage. That stage pins Codex `0.174.0`, maps `amd64` to `x86_64-unknown-linux-musl` with SHA-256
+`f724403204e9c42ce4d4f7d4a3de15b1d7aadb267cd0dd86e1f8d6e6da54aca1`, maps `arm64` to
 `aarch64-unknown-linux-musl` with SHA-256
-`77d17a672617a7fd3777ca9d2edffdc0ccd190907881bff3fb4aed4b214ac5a2`, and verifies the selected
+`0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f`, and verifies the selected
 official release archive before extraction. The Codex packaging adds no Node.js, npm, npx,
 `node_modules`, or JavaScript wrapper. The published worker-mode Panel selects the Codex-free stage.
 CI owns runtime smoke for both architectures; implementation validation remains static and never
