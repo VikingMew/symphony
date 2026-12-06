@@ -117,6 +117,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Resolve Codex version
+        id: codex-version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^ARG CODEX_VERSION=//p' Dockerfile)"
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Set up QEMU
         uses: docker/setup-qemu-action@1f40c72289eff860ee54a304f1438e3cff362e0a # v4
 
@@ -139,6 +148,8 @@ jobs:
 
       - name: Build and smoke runtime toolchain targets
         shell: bash
+        env:
+          CODEX_VERSION: ${{ steps.codex-version.outputs.version }}
         run: |
           set -euo pipefail
           docker build --target symphony --tag symphony-toolchain:symphony-centralized .
@@ -146,11 +157,13 @@ jobs:
           docker build --target worker --tag symphony-toolchain:worker .
           docker build --target execution-worker --tag symphony-toolchain:execution-worker .
 
-          docker run --rm --read-only --user 10001:10001 \
+          docker run --rm --read-only --user 10001:10001 --env "CODEX_VERSION=${CODEX_VERSION}" \
             --tmpfs /tmp:rw,mode=1777 --tmpfs /data/workspaces:rw,mode=1777 \
             symphony-toolchain:symphony-centralized sh -lc '
               command -v mise && command -v mix && command -v elixir && command -v erl && command -v make && command -v gh &&
-              command -v node && command -v codex && test "$CODEX_HOME" = /home/symphony/.codex &&
+              ! command -v node && ! command -v npm && ! command -v npx && command -v codex &&
+              test "$(codex --version)" = "codex-cli ${CODEX_VERSION}" && codex app-server --help >/dev/null &&
+              test "$CODEX_HOME" = /home/symphony/.codex &&
               test "$(git config --system --get-all credential.https://github.com.helper)" = "!gh auth git-credential" &&
               test "$(git config --system --get-all url.https://github.com/.insteadOf)" = "git@github.com:" &&
               mise --version && mix --version
@@ -159,22 +172,26 @@ jobs:
             --tmpfs /tmp:rw,mode=1777 --tmpfs /data/workspaces:rw,mode=1777 \
             symphony-toolchain:symphony sh -lc '
               command -v mise && command -v mix && command -v elixir && command -v erl && command -v make && command -v gh &&
-              ! command -v node && ! command -v codex && test -z "${CODEX_HOME:-}"
+              ! command -v node && ! command -v npm && ! command -v npx && ! command -v codex && test -z "${CODEX_HOME:-}"
             '
-          docker run --rm --read-only --user 1000:1000 \
+          docker run --rm --read-only --user 1000:1000 --env "CODEX_VERSION=${CODEX_VERSION}" \
             --tmpfs /tmp:rw,mode=1777 --tmpfs /workspace:rw,mode=1777 \
             symphony-toolchain:worker sh -lc '
               command -v mise && command -v mix && command -v elixir && command -v erl && command -v make && command -v gh &&
+              ! command -v node && ! command -v npm && ! command -v npx && command -v codex &&
+              test "$(codex --version)" = "codex-cli ${CODEX_VERSION}" && codex app-server --help >/dev/null &&
               test "$(git config --system --get-all credential.https://github.com.helper)" = "!gh auth git-credential" &&
               test "$(git config --system --get-all url.https://github.com/.insteadOf)" = "git@github.com:" &&
               mise --version && mix --version
             '
-          docker run --rm --read-only --user 10002:10002 \
+          docker run --rm --read-only --user 10002:10002 --env "CODEX_VERSION=${CODEX_VERSION}" \
             --tmpfs /tmp:rw,exec,mode=1777 --tmpfs /worker/cache:rw,exec,mode=1777 \
             --tmpfs /worker/workspaces:rw,exec,mode=1777 \
             --mount type=bind,source="$PWD",target=/source,readonly \
             symphony-toolchain:execution-worker sh -lc '
               command -v mise && command -v mix && command -v elixir && command -v erl && command -v make && command -v gh &&
+              ! command -v node && ! command -v npm && ! command -v npx && command -v codex &&
+              test "$(codex --version)" = "codex-cli ${CODEX_VERSION}" && codex app-server --help >/dev/null &&
               test "$(git config --system --get-all credential.https://github.com.helper)" = "!gh auth git-credential" &&
               test "$(git config --system --get-all url.https://github.com/.insteadOf)" = "git@github.com:" &&
               mise --version && mix --version &&
@@ -370,9 +387,9 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm --platform linux/amd64 "${IMAGE}@${AMD64_DIGEST}" \
-            sh -lc '/app/bin/symphony version && ! command -v node && ! command -v codex && test -z "${CODEX_HOME:-}"'
+            sh -lc '/app/bin/symphony version && ! command -v node && ! command -v npm && ! command -v npx && ! command -v codex && test -z "${CODEX_HOME:-}"'
           docker run --rm --platform linux/arm64 "${IMAGE}@${ARM64_DIGEST}" \
-            sh -lc '/app/bin/symphony version && ! command -v node && ! command -v codex && test -z "${CODEX_HOME:-}"'
+            sh -lc '/app/bin/symphony version && ! command -v node && ! command -v npm && ! command -v npx && ! command -v codex && test -z "${CODEX_HOME:-}"'
 
       - name: Inspect worker manifest platforms
         id: worker-manifest
@@ -397,12 +414,21 @@ jobs:
         env:
           AMD64_DIGEST: ${{ steps.worker-manifest.outputs.amd64-digest }}
           ARM64_DIGEST: ${{ steps.worker-manifest.outputs.arm64-digest }}
+          CODEX_VERSION: ${{ steps.codex-version.outputs.version }}
         run: |
           set -euo pipefail
-          docker run --rm --platform linux/amd64 --entrypoint sh "${WORKER_IMAGE}@${AMD64_DIGEST}" \
-            -lc 'test "$(id -u)" = 10002 && codex --version && mise --version && mix --version'
-          docker run --rm --platform linux/arm64 --entrypoint sh "${WORKER_IMAGE}@${ARM64_DIGEST}" \
-            -lc 'test "$(id -u)" = 10002 && codex --version && mise --version && mix --version'
+          docker run --rm --platform linux/amd64 --entrypoint sh --env "CODEX_VERSION=${CODEX_VERSION}" \
+            "${WORKER_IMAGE}@${AMD64_DIGEST}" -lc '
+              test "$(id -u)" = 10002 && ! command -v node && ! command -v npm && ! command -v npx && command -v codex &&
+              test "$(codex --version)" = "codex-cli ${CODEX_VERSION}" && codex app-server --help >/dev/null &&
+              mise --version && mix --version
+            '
+          docker run --rm --platform linux/arm64 --entrypoint sh --env "CODEX_VERSION=${CODEX_VERSION}" \
+            "${WORKER_IMAGE}@${ARM64_DIGEST}" -lc '
+              test "$(id -u)" = 10002 && ! command -v node && ! command -v npm && ! command -v npx && command -v codex &&
+              test "$(codex --version)" = "codex-cli ${CODEX_VERSION}" && codex app-server --help >/dev/null &&
+              mise --version && mix --version
+            '
 
   summary:
     if: always()

@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1
 
 ARG ELIXIR_IMAGE=elixir:1.19.5-otp-28-slim
-ARG NODE_IMAGE=node:22-bookworm-slim
 ARG CODEX_VERSION=0.156.0
+ARG CODEX_AMD64_SHA256=3d49d9af25a5168cfc51e50e520ab238b23083c259ae7c14f89b007cb2545c7b
+ARG CODEX_ARM64_SHA256=77d17a672617a7fd3777ca9d2edffdc0ccd190907881bff3fb4aed4b214ac5a2
 ARG MISE_VERSION=2025.8.16
 ARG SYMPHONY_EMBED_CODEX=true
 
@@ -33,13 +34,25 @@ RUN if [ -n "$APT_DEBIAN_MIRROR" ]; then \
   && mise link elixir@1.19.5-otp-28 /usr/local \
   && mise reshim
 
-FROM ${NODE_IMAGE} AS codex
+FROM toolchain AS codex
 
 ARG CODEX_VERSION
-ARG NPM_REGISTRY
+ARG CODEX_AMD64_SHA256
+ARG CODEX_ARM64_SHA256
+ARG TARGETARCH
 
-RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
-  && npm install --global "@openai/codex@${CODEX_VERSION}"
+RUN case "$TARGETARCH" in \
+      amd64) codex_target=x86_64-unknown-linux-musl; codex_sha256="$CODEX_AMD64_SHA256" ;; \
+      arm64) codex_target=aarch64-unknown-linux-musl; codex_sha256="$CODEX_ARM64_SHA256" ;; \
+      *) echo "unsupported Codex TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+  && codex_archive="codex-${codex_target}.tar.gz" \
+  && curl --fail --location --silent --show-error \
+    "https://github.com/openai/codex/releases/download/rust-v${CODEX_VERSION}/${codex_archive}" \
+    --output "/tmp/${codex_archive}" \
+  && printf '%s  %s\n' "$codex_sha256" "/tmp/${codex_archive}" | sha256sum --check --strict \
+  && tar --extract --gzip --file "/tmp/${codex_archive}" --directory /tmp \
+  && install -m 755 "/tmp/codex-${codex_target}" /usr/local/bin/codex
 
 FROM toolchain AS worker
 
@@ -85,12 +98,7 @@ ENV HOME=/home/symphony \
     MISE_CACHE_DIR=/workspace/.cache/mise \
     XDG_CACHE_HOME=/workspace/.cache
 
-COPY --from=codex /usr/local/bin/node /usr/local/bin/node
-COPY --from=codex /usr/local/lib/node_modules /usr/local/lib/node_modules
-
-RUN ln -s /usr/local/lib/node_modules/@openai/codex/bin/codex.js /usr/local/bin/codex \
-  && ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
-  && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+COPY --from=codex /usr/local/bin/codex /usr/local/bin/codex
 
 EXPOSE 22
 CMD ["/usr/sbin/sshd", "-D", "-e"]
@@ -195,12 +203,7 @@ ENV CODEX_HOME=/home/symphony/.codex
 
 RUN install -d -o symphony -g symphony /home/symphony/.codex
 
-COPY --from=codex /usr/local/bin/node /usr/local/bin/node
-COPY --from=codex /usr/local/lib/node_modules /usr/local/lib/node_modules
-
-RUN ln -s /usr/local/lib/node_modules/@openai/codex/bin/codex.js /usr/local/bin/codex \
-  && ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
-  && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+COPY --from=codex /usr/local/bin/codex /usr/local/bin/codex
 
 USER symphony
 
@@ -242,9 +245,7 @@ RUN if [ -n "$APT_DEBIAN_MIRROR" ]; then \
   && git config --system url.https://github.com/.insteadOf 'git@github.com:' \
   && install -d -o symphony -g symphony /worker/workspaces /worker/cache /worker/logs /home/symphony/.codex
 
-COPY --from=codex /usr/local/bin/node /usr/local/bin/node
-COPY --from=codex /usr/local/lib/node_modules /usr/local/lib/node_modules
-RUN ln -s /usr/local/lib/node_modules/@openai/codex/bin/codex.js /usr/local/bin/codex
+COPY --from=codex /usr/local/bin/codex /usr/local/bin/codex
 COPY --from=build --chown=symphony:symphony /release /app
 
 USER symphony

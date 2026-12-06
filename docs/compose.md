@@ -85,8 +85,8 @@ proxy variables. Prefer a password hash over a plaintext dashboard password. Use
 or `GITHUB_TOKEN`, not both, unless their precedence is intentional.
 
 In the default centralized deployment, the Panel owns local execution as well as control. Its
-image therefore contains Node and Codex, declares `CODEX_HOME`, and mounts the `codex_home` named
-volume. GitHub CLI and SSH state also use named volumes:
+image therefore contains the standalone Codex binary, declares `CODEX_HOME`, and mounts the
+`codex_home` named volume. GitHub CLI and SSH state also use named volumes:
 
 ```bash
 docker compose run --rm symphony codex login
@@ -97,7 +97,7 @@ docker compose run --rm symphony ssh-keygen -t ed25519
 The published Panel is the worker-mode control plane. Publication builds the `symphony` target
 with `SYMPHONY_EMBED_CODEX=false`, and `compose.worker-release.yaml` fixes
 `SYMPHONY_EXECUTION_MODE=worker` while replacing the Panel mounts without `codex_home`. That image
-contains no Node/Codex installation, `codex` link, `CODEX_HOME`, or Codex OAuth volume. The
+contains no Codex binary, `CODEX_HOME`, or Codex OAuth volume. The
 separately published `execution-worker` image owns execution, keeps Codex and `CODEX_HOME`, and
 mounts `execution_worker_codex` for configuration, logs, and session data. The non-default
 `compose.host-override.yaml` additionally binds the existing host Codex `auth.json` named by
@@ -168,11 +168,16 @@ printed. Never use `git credential fill` as a display command because its output
 resolved credential.
 
 The Dockerfile defaults the shared `CODEX_VERSION` build argument to the exact supported Codex
-CLI release, `0.156.0`. The default `symphony` build, SSH `worker`, and `execution-worker` targets
-copy the same installation from that stage. `SYMPHONY_EMBED_CODEX` defaults to `true` so local
+CLI release, `0.156.0`. Its standalone-binary stage maps `amd64` to
+`x86_64-unknown-linux-musl` with SHA-256
+`3d49d9af25a5168cfc51e50e520ab238b23083c259ae7c14f89b007cb2545c7b` and `arm64` to
+`aarch64-unknown-linux-musl` with SHA-256
+`77d17a672617a7fd3777ca9d2edffdc0ccd190907881bff3fb4aed4b214ac5a2`. It verifies the selected
+official release archive before extraction and installs only `/usr/local/bin/codex`. The default
+`symphony` build, SSH `worker`, and `execution-worker` targets copy that file; the Codex packaging
+adds no Node.js, npm, npx, or JavaScript wrapper. `SYMPHONY_EMBED_CODEX` defaults to `true` so local
 centralized builds retain their local-worker toolchain; only the published worker Panel sets it to
-`false`. Override either argument only as an explicit, validated image change; builds never follow
-npm's mutable `latest` tag.
+`false`. Override these pins only as one explicit, validated image change.
 
 Those three Codex-capable targets also inherit one build-time toolchain stage. It pins mise to
 `2025.8.16` and the base image to Elixir `1.19.5-otp-28`; `mise.toml` remains the project contract
@@ -377,11 +382,15 @@ docker image tag symphony:local symphony:rollback
 docker compose build --pull
 ```
 
-When the upgrade changes `Dockerfile:5` `ARG CODEX_VERSION`, complete this checklist before
-starting the upgraded services. `CODEX_IMAGE` must be the Codex-capable image built from that
-change: `symphony:local` for the centralized local build, or the immutable execution-worker image
-for a published deployment. This is the pin/catalog consistency checklist established by SYM-114;
-the capture, catalog re-derivation, static comparison, and selector checks remain one upgrade unit.
+When an upgrade changes `Dockerfile:4` `ARG CODEX_VERSION`, update the matching official release
+digests in `CODEX_AMD64_SHA256` and `CODEX_ARM64_SHA256` in the same change. Confirm that the
+`amd64` asset remains `x86_64-unknown-linux-musl` and the `arm64` asset remains
+`aarch64-unknown-linux-musl`, then complete this checklist before starting the upgraded services.
+`CODEX_IMAGE` must be the Codex-capable image built from that change: `symphony:local` for the
+centralized local build, or the immutable execution-worker image for a published deployment. This
+is the pin/catalog consistency checklist established by SYM-114; the release version, both archive
+checksums, capture, catalog re-derivation, static comparison, and selector checks remain one
+upgrade unit.
 
 1. Record the CLI version from the target image and retain the output with the upgrade evidence:
 
@@ -441,7 +450,7 @@ scripts/deploy.sh deploy 0123456789abcdef0123456789abcdef01234567
 To roll application code back, restore the previously recorded version/SHA tag or digest and run
 the same pull and start commands. Confirm migration compatibility first; schema migrations are not
 reversed by selecting an older image. Never rebuild an old commit or use `latest` as the rollback
-artifact because base images and npm inputs can change independently.
+artifact because base images and upstream release assets can change independently.
 
 ## PostgreSQL Backup and Restore
 

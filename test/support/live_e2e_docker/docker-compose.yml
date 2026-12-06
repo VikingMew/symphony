@@ -3,6 +3,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        CODEX_VERSION: ${SYMPHONY_LIVE_CODEX_VERSION:?}
+        CODEX_AMD64_SHA256: ${SYMPHONY_LIVE_CODEX_AMD64_SHA256:?}
+        CODEX_ARM64_SHA256: ${SYMPHONY_LIVE_CODEX_ARM64_SHA256:?}
     ports:
       - "${SYMPHONY_LIVE_DOCKER_WORKER_1_PORT}:22"
     volumes:
@@ -13,6 +17,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        CODEX_VERSION: ${SYMPHONY_LIVE_CODEX_VERSION:?}
+        CODEX_AMD64_SHA256: ${SYMPHONY_LIVE_CODEX_AMD64_SHA256:?}
+        CODEX_ARM64_SHA256: ${SYMPHONY_LIVE_CODEX_ARM64_SHA256:?}
     ports:
       - "${SYMPHONY_LIVE_DOCKER_WORKER_2_PORT}:22"
     volumes:

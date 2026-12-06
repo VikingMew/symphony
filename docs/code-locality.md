@@ -205,4 +205,4 @@ mechanism.
 | `test/support/locality_sections/orchestrator_status_4.exs` | `__using__/1@10` | 349 | Replace the compile-time section with cohesive helper modules after behavior-locking extraction. | Symphony maintainers |
 | `test/support/test_support.exs` | `__using__/1@123` | 95 | Replace the compile-time section with cohesive helper modules after behavior-locking extraction. | Symphony maintainers |
 | `test/support/test_support.exs` | `workflow_content/1@330` | 152 | Extract named helpers or view components at the existing control-flow boundaries. | Symphony maintainers |
-| `test/symphony_elixir/live_e2e_test.exs` | `run_live_issue_flow!/1@410` | 82 | Extract named helpers or view components at the existing control-flow boundaries. | Symphony maintainers |
+| `test/symphony_elixir/live_e2e_test.exs` | `run_live_issue_flow!/1@411` | 82 | Extract named helpers or view components at the existing control-flow boundaries. | Symphony maintainers |

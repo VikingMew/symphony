@@ -394,7 +394,7 @@
       split: "Extract named helpers or view components at the existing control-flow boundaries.",
       path: "test/symphony_elixir/live_e2e_test.exs",
       lines: 82,
-      identifier: "run_live_issue_flow!/1@410"
+      identifier: "run_live_issue_flow!/1@411"
     }
   ]
 }
