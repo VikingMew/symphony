@@ -119,11 +119,11 @@ docker compose -f compose.yaml -f compose.host-override.yaml --env-file .env run
 
 The image installs mise `2025.8.16` and links its preinstalled Erlang `28` and Elixir
 `1.19.5-otp-28` runtimes at build time. Runtime setup never downloads a language toolchain.
-It installs Codex `0.156.0` directly from the official Linux musl archive: `amd64` selects
+It installs Codex `0.174.0` directly from the official Linux musl archive: `amd64` selects
 `x86_64-unknown-linux-musl` with SHA-256
-`3d49d9af25a5168cfc51e50e520ab238b23083c259ae7c14f89b007cb2545c7b`, while `arm64` selects
+`f724403204e9c42ce4d4f7d4a3de15b1d7aadb267cd0dd86e1f8d6e6da54aca1`, while `arm64` selects
 `aarch64-unknown-linux-musl` with SHA-256
-`77d17a672617a7fd3777ca9d2edffdc0ccd190907881bff3fb4aed4b214ac5a2`. Upgrades update the root
+`0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f`. Upgrades update the root
 `CODEX_VERSION` and both checksum arguments together before publication.
 `MIX_HOME`, `HEX_HOME`, `MISE_CACHE_DIR`, and `XDG_CACHE_HOME` all point into the writable
 `/worker/cache` volume;

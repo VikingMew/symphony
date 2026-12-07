@@ -36,7 +36,7 @@ defmodule SymphonyElixir.Persistence.WorkflowStoreTest do
 
   test "project records reject instance workflow sections before persistence" do
     assert {:error, {:out_of_scope_project_fields, ["codex"]}} =
-             WorkflowStore.create_project(%{"codex" => %{"model" => "gpt-5.5"}})
+             WorkflowStore.create_project(%{"codex" => %{"model" => "gpt-6-luna"}})
   end
 
   test "project and workflow query faults are logged and reraised" do
@@ -93,7 +93,7 @@ defmodule SymphonyElixir.Persistence.WorkflowStoreTest do
   test "export_workflow rejects persisted instance fields" do
     assert {:error, {:out_of_scope_workflow_fields, :project, ["prompt_body"]}} =
              WorkflowStore.export_workflow(%WorkflowRecord{
-               yaml_config: %{"codex" => %{"model" => "gpt-5.5"}},
+               yaml_config: %{"codex" => %{"model" => "gpt-6-luna"}},
                prompt_body: "Rendered prompt"
              })
   end
@@ -101,7 +101,7 @@ defmodule SymphonyElixir.Persistence.WorkflowStoreTest do
   test "export_workflow rejects persisted instance config with a blank prompt" do
     assert {:error, {:out_of_scope_workflow_fields, :project, ["codex"]}} =
              WorkflowStore.export_workflow(%WorkflowRecord{
-               yaml_config: %{"codex" => %{"model" => "gpt-5.5"}},
+               yaml_config: %{"codex" => %{"model" => "gpt-6-luna"}},
                prompt_body: ""
              })
   end

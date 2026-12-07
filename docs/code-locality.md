@@ -159,7 +159,7 @@ mechanism.
 | `lib/symphony_elixir/config/schema/sections/defaults.ex` | `__using__/1@6` | 286 | Replace the compile-time section with cohesive helper modules after behavior-locking extraction. | Symphony maintainers |
 | `lib/symphony_elixir/config/schema/sections/defaults.ex` | `default_profiles/0@86` | 79 | Extract named helpers or view components at the existing control-flow boundaries. | Symphony maintainers |
 | `lib/symphony_elixir/config/schema/sections/parsing.ex` | `__using__/1@6` | 278 | Replace the compile-time section with cohesive helper modules after behavior-locking extraction. | Symphony maintainers |
-| `lib/symphony_elixir/config/schema/sections/types.ex` | `__using__/1@6` | 596 | Replace the compile-time section with cohesive helper modules after behavior-locking extraction. | Symphony maintainers |
+| `lib/symphony_elixir/config/schema/sections/types.ex` | `__using__/1@6` | 599 | Replace the compile-time section with cohesive helper modules after behavior-locking extraction. | Symphony maintainers |
 | `lib/symphony_elixir/orchestrator/sections/completion.ex` | `__using__/1@6` | 340 | Replace the compile-time section with cohesive helper modules after behavior-locking extraction. | Symphony maintainers |
 | `lib/symphony_elixir/orchestrator/sections/control.ex` | `__using__/1@6` | 944 | Replace the compile-time section with cohesive helper modules after behavior-locking extraction. | Symphony maintainers |
 | `lib/symphony_elixir/orchestrator/sections/control.ex` | `handle_call/3@265` | 100 | Extract named helpers or view components at the existing control-flow boundaries. | Symphony maintainers |

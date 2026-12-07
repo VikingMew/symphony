@@ -132,7 +132,7 @@ defmodule SymphonyElixir.WorkflowSettingsPackageTest do
     yaml =
       WorkflowFixtures.workflow_package_yaml(%{
         "codex" => %{
-          "command" => "codex --config 'model=\"gpt-5.5\"' -c model_reasoning_effort=xhigh app-server"
+          "command" => "codex --config 'model=\"gpt-6-luna\"' -c model_reasoning_effort=xhigh app-server"
         }
       })
 
@@ -140,12 +140,12 @@ defmodule SymphonyElixir.WorkflowSettingsPackageTest do
              WorkflowSettingsPackage.stage_import(yaml, WorkflowForm.empty(), source: :paste)
 
     assert stage.draft["codex_command"] == "codex app-server"
-    assert stage.draft["codex_model"] == "gpt-5.5"
+    assert stage.draft["codex_model"] == "gpt-6-luna"
     assert stage.draft["codex_reasoning_effort"] == "xhigh"
     assert "Runtime" in stage.affected_areas
 
     assert Enum.any?(stage.diff, &match?(%{path: "codex.command", after: "codex app-server"}, &1))
-    assert Enum.any?(stage.diff, &match?(%{path: "codex.model", after: "gpt-5.5"}, &1))
+    assert Enum.any?(stage.diff, &match?(%{path: "codex.model", after: "gpt-6-luna"}, &1))
 
     assert Enum.any?(
              stage.diff,
@@ -154,7 +154,7 @@ defmodule SymphonyElixir.WorkflowSettingsPackageTest do
 
     assert {:ok, config} = WorkflowForm.to_config(stage.draft)
     assert get_in(config, ["codex", "command"]) == "codex app-server"
-    assert get_in(config, ["codex", "model"]) == "gpt-5.5"
+    assert get_in(config, ["codex", "model"]) == "gpt-6-luna"
     assert get_in(config, ["codex", "reasoning_effort"]) == "xhigh"
   end
 
@@ -162,8 +162,8 @@ defmodule SymphonyElixir.WorkflowSettingsPackageTest do
     yaml =
       WorkflowFixtures.workflow_package_yaml(%{
         "codex" => %{
-          "command" => "codex -c model=gpt-5.5 -c model_reasoning_effort=xhigh app-server",
-          "model" => "gpt-5.6-sol",
+          "command" => "codex -c model=gpt-6-luna -c model_reasoning_effort=xhigh app-server",
+          "model" => "gpt-6.1-sol",
           "reasoning_effort" => "high"
         }
       })
@@ -172,7 +172,7 @@ defmodule SymphonyElixir.WorkflowSettingsPackageTest do
              WorkflowSettingsPackage.import_draft(yaml, WorkflowForm.empty())
 
     assert draft["codex_command"] == "codex app-server"
-    assert draft["codex_model"] == "gpt-5.6-sol"
+    assert draft["codex_model"] == "gpt-6.1-sol"
     assert draft["codex_reasoning_effort"] == "high"
   end
 

@@ -159,7 +159,7 @@ defmodule SymphonyElixirWeb.Live.SettingsImportFakePersistenceTest do
 
     legacy_yaml = """
     codex:
-      command: codex --config 'model="gpt-5.5"' -c model_reasoning_effort=xhigh app-server
+      command: codex --config 'model="gpt-6-luna"' -c model_reasoning_effort=xhigh app-server
     """
 
     staged_html =
@@ -171,7 +171,7 @@ defmodule SymphonyElixirWeb.Live.SettingsImportFakePersistenceTest do
     assert staged_html =~ "codex.command"
     assert staged_html =~ "codex app-server"
     assert staged_html =~ "codex.model"
-    assert staged_html =~ "gpt-5.5"
+    assert staged_html =~ "gpt-6-luna"
     assert staged_html =~ "codex.reasoning_effort"
     assert staged_html =~ "xhigh"
 
@@ -181,15 +181,15 @@ defmodule SymphonyElixirWeb.Live.SettingsImportFakePersistenceTest do
 
     runtime_html = render_patch(view, "/settings/runtime")
 
-    assert has_element?(view, "#workflow-codex-model option[selected][value='gpt-5.5']")
+    assert has_element?(view, "#workflow-codex-model option[selected][value='gpt-6-luna']")
 
     assert has_element?(
              view,
              "#workflow-codex-reasoning-effort option[selected][value='xhigh']"
            )
 
-    assert runtime_html =~ "Use Codex default"
-    assert runtime_html =~ "Use selected model or Codex default"
+    assert runtime_html =~ "Use Symphony default (GPT-6.2-Astra)"
+    assert runtime_html =~ "Use Symphony default (medium)"
   end
 
   test "combined import shows and rejects project authority conflicts without durable writes" do

@@ -24,14 +24,14 @@ defmodule SymphonyElixirWeb.AdminLive.Settings.Runtime do
       |> assign(:linear_team_options, linear_team_options(assigns, workflow_form))
       |> assign(:linear_project_options, linear_project_options(assigns, workflow_form))
       |> assign(:fallback_project_options, fallback_project_options(assigns, workflow_form))
-      |> assign(:codex_model_options, [{"Use Codex default", ""} | ModelCatalog.model_options()])
+      |> assign(:codex_model_options, [symphony_model_default_option() | ModelCatalog.model_options()])
       |> assign(:codex_approval_policy_options, Schema.codex_approval_policies())
       |> assign(:legacy_instance_drift, legacy_drift)
       |> assign(:selected_legacy_source, selected_source)
       |> assign_new(:legacy_reconciliation_notice, fn -> nil end)
       |> assign(
         :codex_reasoning_effort_options,
-        [{"Use selected model or Codex default", ""} | ModelCatalog.reasoning_effort_options(selected_model)]
+        [symphony_effort_default_option() | ModelCatalog.reasoning_effort_options(selected_model)]
       )
 
     ~H"""
@@ -320,5 +320,13 @@ defmodule SymphonyElixirWeb.AdminLive.Settings.Runtime do
   defp with_current_option(options, current) do
     [{current, current} | options]
     |> Enum.uniq_by(&elem(&1, 1))
+  end
+
+  defp symphony_model_default_option do
+    {"Use Symphony default (#{ModelCatalog.display_name(ModelCatalog.default_model())})", ""}
+  end
+
+  defp symphony_effort_default_option do
+    {"Use Symphony default (#{ModelCatalog.default_reasoning_effort()})", ""}
   end
 end

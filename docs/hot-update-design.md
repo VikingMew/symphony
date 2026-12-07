@@ -38,8 +38,12 @@ portable package 导入在同一事务内写两个 workflow scope；单独保存
   Agents/Runtime 直接保存 singleton，不要求 project，也不随 project selector 改变。Projects form 只包含
   tracker/repository/source/setup/cleanup，因此 project save 不会提交或改变 instance 字段。
 - Runtime model/effort 可选集来自 `SymphonyElixir.Codex.ModelCatalog`。该 code-owned catalog
-  与 `Dockerfile` 的 exact bundled `CODEX_VERSION` pin（当前 `0.156.0`）同步派生；升级 CLI
-  需要重建镜像并同步 catalog。从 Runtime 或 Import 保存当前 catalog 的值属于 workflow 配置热更新。
+  与 `Dockerfile` 的 exact bundled `CODEX_VERSION` pin（当前 `0.174.0`）同步派生；升级 CLI
+  需要重建镜像并同步 catalog。当前 snapshot 包含 `gpt-6.2-sol`、`gpt-6.2-astra`、
+  `gpt-6.1-terra`、`gpt-6.1-sol`、`gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna` 和
+  `gpt-5.6-luna`；同一 CLI 已接受其全部 46 个 model/effort 组合。从 Runtime 或 Import 保存当前
+  catalog 的值属于 workflow 配置热更新。`ModelCatalog` 另外声明 Symphony 产品默认值
+  `gpt-6.2-astra` + `medium`；这与 `model/list` 为该行报告的原始默认 effort `low` 是两个独立事实。
 - 保存成功后，持久化边界在返回成功前发布所有 project 的完整 derived snapshot；发布失败会返回显式错误，页面不会误报 runtime refreshed。
 - Projects save 在一个 durable transaction 内提交 project metadata 与 canonical project workflow，
   commit 后只发布一次完整 snapshot。发布失败返回 typed `runtime_publication_failed`，保留已经提交的
@@ -108,12 +112,12 @@ http://127.0.0.1:4000/settings
 - 新保存的 workflow 影响后续读取配置、后续 dispatch、retry、resumed turn 和 operator task。
 - 已执行中的 turn 可使用已接收的输入完成；下一安全执行边界重新解析当前 workflow。
 - `codex.model` 与 `codex.reasoning_effort` 是 model/effort 唯一的 workflow authority，并作为 Codex
-  `turn/start` override 发送。model 未配置时使用 Codex 默认 model；effort 未配置时使用所选 model
-  或 Codex 的默认 effort。`codex.command` 只启动 app-server，schema 禁止它通过 `-c` / `--config`
+  `turn/start` override 发送。model 或 effort 未配置时，schema 分别使用 `ModelCatalog` 的 Symphony
+  产品默认值 `gpt-6.2-astra` 与 `medium`。`codex.command` 只启动 app-server，schema 禁止它通过 `-c` / `--config`
   的 `model` / `model_reasoning_effort` 或 `-m` / `--model` 建立第二份 authority。显式 selector 只影响
   后续 turn/session，不改写已经启动的 turn。
 - Runtime selector 与 workflow validation 读取同一个 `ModelCatalog`，因此页面可选的
-  model/effort 组合与 bundled CLI pin 对应的 code-owned 快照保持一致。Runtime 或 Import 持久化后，
+  model/effort 组合和产品默认 pair 与 bundled CLI pin 对应的 code-owned 快照保持一致。Runtime 或 Import 持久化后，
   Runtime 显示该值，后续 turn/session 才读取并发送对应 override。
 - worker claim 每次从最新 workflow 构造 ephemeral payload；不存在尚未 claim 的 persisted task，
   payload 会携带当次 snapshot 中的 Codex model/effort selector；已发放的当前 assignment

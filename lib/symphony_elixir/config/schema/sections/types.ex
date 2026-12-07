@@ -363,8 +363,8 @@ defmodule SymphonyElixir.Config.Schema.Sections.Types do
         @primary_key false
         embedded_schema do
           field(:command, :string, default: "codex app-server")
-          field(:model, :string)
-          field(:reasoning_effort, :string)
+          field(:model, :string, default: ModelCatalog.default_model())
+          field(:reasoning_effort, :string, default: ModelCatalog.default_reasoning_effort())
           field(:pre_start_commands, {:array, :string}, default: [])
 
           field(:approval_policy, StringOrMap, default: "never")
@@ -454,12 +454,15 @@ defmodule SymphonyElixir.Config.Schema.Sections.Types do
           case get_field(changeset, field) do
             value when is_binary(value) ->
               value = String.trim(value)
-              put_change(changeset, field, if(value == "", do: nil, else: value))
+              put_change(changeset, field, if(value == "", do: default_selector(field), else: value))
 
             _value ->
               changeset
           end
         end
+
+        defp default_selector(:model), do: ModelCatalog.default_model()
+        defp default_selector(:reasoning_effort), do: ModelCatalog.default_reasoning_effort()
 
         defp validate_model_and_reasoning_effort(changeset) do
           model = get_field(changeset, :model)

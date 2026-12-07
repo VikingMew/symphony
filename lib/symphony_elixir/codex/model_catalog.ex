@@ -4,15 +4,19 @@ defmodule SymphonyElixir.Codex.ModelCatalog do
 
   Snapshot evidence:
 
-  - `codex --version`: `codex-cli 0.156.0`
-  - `codex app-server generate-json-schema --out tmp/codex-schema-sym-151-20260923`
+  - `codex --version`: `codex-cli 0.174.0`
+  - `codex app-server generate-json-schema --out tmp/codex-schema-sym-195-20261206`
     shows `TurnStartParams.model` as nullable string, `TurnStartParams.effort`
     as nullable `ReasoningEffort`, and `model/list` returning
-    `ModelListResponse` with the consumed row fields unchanged. Schema changes
-    affect only protocol definitions that Symphony does not consume.
+    `ModelListResponse` with the consumed row fields compatible.
   - An initialized `codex app-server` `model/list` request with
     `%{"includeHidden" => false, "limit" => 100}` returned the rows captured
-    below on 2026-09-23.
+    below on 2026-12-06.
+  - The same initialized app-server accepted Symphony's `thread/start` and
+    `turn/start` payloads for all 46 model and effort pairs below.
+  - Symphony selects `gpt-6.2-astra` with `medium` effort by default. This
+    product default is separate from the raw `model/list` default effort stored
+    on each row.
   """
 
   @type effort :: %{
@@ -31,11 +35,15 @@ defmodule SymphonyElixir.Codex.ModelCatalog do
   @type option :: {String.t(), String.t()}
 
   @snapshot %{
-    codex_version: "codex-cli 0.156.0",
-    generated_schema_command: "codex app-server generate-json-schema --out tmp/codex-schema-sym-151-20260923",
+    codex_version: "codex-cli 0.174.0",
+    generated_schema_command: "codex app-server generate-json-schema --out tmp/codex-schema-sym-195-20261206",
     model_list_request: %{"includeHidden" => false, "limit" => 100},
-    captured_at: "2026-09-23"
+    accepted_turn_count: 46,
+    captured_at: "2026-12-06"
   }
+
+  @default_model "gpt-6.2-astra"
+  @default_reasoning_effort "medium"
 
   @effort_descriptions %{
     "low" => "Fast responses with lighter reasoning",
@@ -47,6 +55,34 @@ defmodule SymphonyElixir.Codex.ModelCatalog do
   }
 
   @models [
+    %{
+      id: "gpt-6.2-sol",
+      model: "gpt-6.2-sol",
+      display_name: "GPT-6.2-Sol",
+      default_reasoning_effort: "low",
+      supported_reasoning_efforts: ~w(low medium high xhigh max ultra)
+    },
+    %{
+      id: "gpt-6.2-astra",
+      model: "gpt-6.2-astra",
+      display_name: "GPT-6.2-Astra",
+      default_reasoning_effort: "low",
+      supported_reasoning_efforts: ~w(low medium high xhigh max ultra)
+    },
+    %{
+      id: "gpt-6.1-terra",
+      model: "gpt-6.1-terra",
+      display_name: "GPT-6.1 Terra",
+      default_reasoning_effort: "low",
+      supported_reasoning_efforts: ~w(low medium high xhigh max ultra)
+    },
+    %{
+      id: "gpt-6.1-sol",
+      model: "gpt-6.1-sol",
+      display_name: "GPT-6.1-Sol",
+      default_reasoning_effort: "low",
+      supported_reasoning_efforts: ~w(low medium high xhigh max ultra)
+    },
     %{
       id: "gpt-6-astra",
       model: "gpt-6-astra",
@@ -69,37 +105,22 @@ defmodule SymphonyElixir.Codex.ModelCatalog do
       supported_reasoning_efforts: ~w(low medium high xhigh max)
     },
     %{
-      id: "gpt-5.6-sol",
-      model: "gpt-5.6-sol",
-      display_name: "GPT-5.6-Sol",
-      default_reasoning_effort: "low",
-      supported_reasoning_efforts: ~w(low medium high xhigh max ultra)
-    },
-    %{
-      id: "gpt-5.6-terra",
-      model: "gpt-5.6-terra",
-      display_name: "GPT-5.6-Terra",
-      default_reasoning_effort: "medium",
-      supported_reasoning_efforts: ~w(low medium high xhigh max ultra)
-    },
-    %{
       id: "gpt-5.6-luna",
       model: "gpt-5.6-luna",
       display_name: "GPT-5.6-Luna",
       default_reasoning_effort: "medium",
       supported_reasoning_efforts: ~w(low medium high xhigh max)
-    },
-    %{
-      id: "gpt-5.5",
-      model: "gpt-5.5",
-      display_name: "GPT-5.5",
-      default_reasoning_effort: "medium",
-      supported_reasoning_efforts: ~w(low medium high xhigh)
     }
   ]
 
   @spec source_evidence() :: map()
   def source_evidence, do: @snapshot
+
+  @spec default_model() :: String.t()
+  def default_model, do: @default_model
+
+  @spec default_reasoning_effort() :: String.t()
+  def default_reasoning_effort, do: @default_reasoning_effort
 
   @spec models() :: [model()]
   def models do
@@ -170,7 +191,7 @@ defmodule SymphonyElixir.Codex.ModelCatalog do
   end
 
   defp model_label(row) do
-    "#{row.display_name} (default #{row.default_reasoning_effort})"
+    "#{row.display_name} (Codex default #{row.default_reasoning_effort})"
   end
 
   defp effort_label(effort) do

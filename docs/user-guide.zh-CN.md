@@ -346,14 +346,15 @@ default branch、checkout depth、source strategy、setup/cleanup 等项目自�
 `codex app-server`。`codex.command` 只负责启动 app-server；Codex model 与 reasoning effort
 在 Settings / Runtime 通过枚举 selector 呈现、联动并直接保存，也可以通过 Settings / Import 导入
 `workflow.yml` 的 `codex.model` / `codex.reasoning_effort`。两条路径都写入 instance singleton，
-并且只影响后续 turn/session。selector 与 workflow validation 共用随 bundled `codex-cli 0.156.0` pin 派生的
-code-owned catalog；当前七行依次为 `gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna`、
-`gpt-5.6-sol`、`gpt-5.6-terra`、`gpt-5.6-luna` 和 `gpt-5.5`：
+并且只影响后续 turn/session。selector 与 workflow validation 共用随 bundled `codex-cli 0.174.0` pin 派生的
+code-owned catalog；当前八行依次为 `gpt-6.2-sol`、`gpt-6.2-astra`、`gpt-6.1-terra`、
+`gpt-6.1-sol`、`gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna` 和 `gpt-5.6-luna`。Symphony 产品默认
+选择 `gpt-6.2-astra` + `medium`；catalog 仍单独保留该 model 的 `model/list` 原始默认 effort `low`：
 
 不要在 `codex.command` 使用 `-c` / `--config model=...`、
 `-c` / `--config model_reasoning_effort=...` 或 `-m` / `--model`。workflow validation 会把它作为
-`codex.command` 配置错误，并在 Settings / Runtime 标记对应 selector。Runtime 的空 model 选项表示
-使用 Codex 默认 model；空 effort 选项表示使用所选 model 或 Codex 默认 effort。Settings / Import
+`codex.command` 配置错误，并在 Settings / Runtime 标记对应 selector。Runtime 的空 model/effort
+选项表示使用上述 Symphony 产品默认 pair。Settings / Import
 仍接受这类已知 legacy command：review diff 会显示 command 清理与缺失 selector 的提升，显式导入的
 selector 优先；确认并保存后 PostgreSQL current workflow 只保留干净 command 与结构化 selector。
 

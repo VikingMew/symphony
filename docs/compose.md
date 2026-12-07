@@ -168,11 +168,11 @@ printed. Never use `git credential fill` as a display command because its output
 resolved credential.
 
 The Dockerfile defaults the shared `CODEX_VERSION` build argument to the exact supported Codex
-CLI release, `0.156.0`. Its standalone-binary stage maps `amd64` to
+CLI release, `0.174.0`. Its standalone-binary stage maps `amd64` to
 `x86_64-unknown-linux-musl` with SHA-256
-`3d49d9af25a5168cfc51e50e520ab238b23083c259ae7c14f89b007cb2545c7b` and `arm64` to
+`f724403204e9c42ce4d4f7d4a3de15b1d7aadb267cd0dd86e1f8d6e6da54aca1` and `arm64` to
 `aarch64-unknown-linux-musl` with SHA-256
-`77d17a672617a7fd3777ca9d2edffdc0ccd190907881bff3fb4aed4b214ac5a2`. It verifies the selected
+`0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f`. It verifies the selected
 official release archive before extraction and installs only `/usr/local/bin/codex`. The default
 `symphony` build, SSH `worker`, and `execution-worker` targets copy that file; the Codex packaging
 adds no Node.js, npm, npx, or JavaScript wrapper. `SYMPHONY_EMBED_CODEX` defaults to `true` so local
@@ -416,6 +416,8 @@ docker run --rm --entrypoint codex "$CODEX_IMAGE" --version \
 3. Update `SymphonyElixir.Codex.ModelCatalog` from the captured evidence: set `codex_version` to
    the recorded `codex --version`, replace the model rows with the `model/list` rows, and replace
    each row's `supported_reasoning_efforts` with `supportedReasoningEfforts` from that response.
+   Revalidate the separately declared Symphony product default model and effort against those raw
+   rows; do not rewrite a row's Codex-reported default to express product policy.
 4. Against the same initialized target app-server, submit and retain one accepted turn for every
    model x effort pair that remains in the catalog. Remove every pair that returns an app-server
    rejection; do not leave an unaccepted pair available to Settings.

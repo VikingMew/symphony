@@ -44,7 +44,7 @@ defmodule SymphonyElixir.WorkflowValidatorTest do
       |> Workflow.parse_content()
       |> then(fn {:ok, workflow} ->
         workflow.config
-        |> put_in(["codex", "command"], "codex --model gpt-5.5 -c model_reasoning_effort=xhigh app-server")
+        |> put_in(["codex", "command"], "codex --model gpt-6-luna -c model_reasoning_effort=xhigh app-server")
         |> Workflow.to_markdown(workflow.prompt)
       end)
 

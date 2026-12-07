@@ -17,7 +17,7 @@ defmodule SymphonyElixir.Worker.PayloadTest do
              description: "Classify host push from structured evidence."
            }
 
-    assert payload.codex.config["model"] == "gpt-5.5"
+    assert payload.codex.config["model"] == "gpt-6-luna"
     assert payload.codex.config["reasoning_effort"] == "xhigh"
     assert payload.codex.config["thread_sandbox"] == "danger-full-access"
     assert payload.codex.config["turn_sandbox_policy"] == %{"type" => "dangerFullAccess"}
@@ -55,13 +55,13 @@ defmodule SymphonyElixir.Worker.PayloadTest do
   test "validates codex model and reasoning effort in the config slice" do
     invalid =
       valid_payload()
-      |> put_in(["codex", "model"], "gpt-5.5")
+      |> put_in(["codex", "model"], "gpt-6-luna")
       |> put_in(["codex", "reasoning_effort"], "ultra")
 
     assert {:error, {:invalid_execution_payload, message}} = Payload.parse(invalid)
     assert message =~ "codex config invalid:"
     assert message =~ "codex.reasoning_effort"
-    assert message =~ "for model gpt-5.5"
+    assert message =~ "for model gpt-6-luna"
   end
 
   test "rejects credentials and workflow version fields anywhere in the payload" do
@@ -89,7 +89,7 @@ defmodule SymphonyElixir.Worker.PayloadTest do
       "hooks" => [],
       "codex" => %{
         "command" => "codex app-server",
-        "model" => "gpt-5.5",
+        "model" => "gpt-6-luna",
         "reasoning_effort" => "xhigh",
         "pre_start_commands" => [],
         "approval_policy" => "never",
