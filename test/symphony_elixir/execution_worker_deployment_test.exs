@@ -32,6 +32,10 @@ defmodule SymphonyElixir.ExecutionWorkerDeploymentTest do
     assert dockerfile =~
              "ARG CODEX_ARM64_SHA256=0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f"
 
+    assert dockerfile =~ "ARG CODEX_CODE_MODE_AMD64_SHA256=9cdd310f36f72e7cab61856a9e21820512235bd41923eab1f86cf73623d11e74"
+
+    assert dockerfile =~ "ARG CODEX_CODE_MODE_ARM64_SHA256=3aa036ef5704bd69b6a879a2cd660269fb34419423773fbbe0fe491109b25198"
+
     assert dockerfile =~ "amd64) codex_target=x86_64-unknown-linux-musl"
     assert dockerfile =~ "arm64) codex_target=aarch64-unknown-linux-musl"
     assert dockerfile =~ ~s(echo "unsupported Codex TARGETARCH: $TARGETARCH" >&2; exit 1)
@@ -45,12 +49,36 @@ defmodule SymphonyElixir.ExecutionWorkerDeploymentTest do
     assert dockerfile =~ "ARG SYMPHONY_EMBED_CODEX=true"
     assert dockerfile =~ "FROM toolchain AS symphony-base"
     assert dockerfile =~ "FROM symphony-${SYMPHONY_EMBED_CODEX} AS symphony"
-    assert length(Regex.scan(~r/COPY --from=codex \/usr\/local\/bin\/codex/, dockerfile)) == 3
+    assert length(Regex.scan(~r/COPY --from=codex \/usr\/local\/bin\/codex /, dockerfile)) == 3
 
     codex_stage = stage_body(dockerfile, "codex")
     checksum_offset = :binary.match(codex_stage, "sha256sum --check --strict") |> elem(0)
     extraction_offset = :binary.match(codex_stage, "tar --extract --gzip") |> elem(0)
     assert checksum_offset < extraction_offset
+  end
+
+  test "Codex runtime verifies the host archive before extraction and installs it in each capable target" do
+    dockerfile = File.read!(@dockerfile)
+
+    for source <- [stage_body(dockerfile, "codex"), File.read!(@live_e2e_dockerfile)] do
+      for architecture <- ["AMD64", "ARM64"] do
+        assert source =~ "ARG CODEX_CODE_MODE_#{architecture}_SHA256"
+        assert source =~ ~s(codex_code_mode_sha256="$CODEX_CODE_MODE_#{architecture}_SHA256")
+      end
+
+      assert source =~ ~s(codex_code_mode_archive="codex-code-mode-host-${codex_target}.tar.gz")
+      assert source =~ ~s(https://github.com/openai/codex/releases/download/rust-v${CODEX_VERSION}/${codex_code_mode_archive})
+      assert source =~ ~s(install -m 755 "/tmp/codex-code-mode-host-${codex_target}" /usr/local/bin/codex-code-mode-host)
+      [_, host_installation] = String.split(source, ~s(&& codex_code_mode_archive=), parts: 2)
+      assert host_installation =~ ~s("$codex_code_mode_sha256" "/tmp/${codex_code_mode_archive}" | sha256sum --check --strict)
+      checksum_offset = :binary.match(host_installation, "sha256sum --check --strict") |> elem(0)
+      extraction_offset = :binary.match(host_installation, ~s(tar --extract --gzip --file "/tmp/${codex_code_mode_archive}")) |> elem(0)
+      assert checksum_offset < extraction_offset
+    end
+
+    for target <- ["worker", "symphony-true", "execution-worker"] do
+      assert stage_body(dockerfile, target) =~ "COPY --from=codex /usr/local/bin/codex-code-mode-host /usr/local/bin/codex-code-mode-host"
+    end
   end
 
   test "Panel target selects Codex ownership at build time" do
@@ -77,7 +105,7 @@ defmodule SymphonyElixir.ExecutionWorkerDeploymentTest do
 
     assert length(Regex.scan(~r/^ARG CODEX_VERSION=/m, dockerfile <> live_dockerfile)) == 1
 
-    for argument <- ["CODEX_VERSION", "CODEX_AMD64_SHA256", "CODEX_ARM64_SHA256"] do
+    for argument <- ["CODEX_VERSION", "CODEX_AMD64_SHA256", "CODEX_ARM64_SHA256", "CODEX_CODE_MODE_AMD64_SHA256", "CODEX_CODE_MODE_ARM64_SHA256"] do
       assert live_dockerfile =~ ~r/^ARG #{argument}$/m
       assert length(Regex.scan(~r/^        #{argument}: \$\{SYMPHONY_LIVE_#{argument}:\?\}$/m, live_compose)) == 2
       assert live_test =~ ~s|Map.fetch!(codex_build_args, "#{argument}")|
@@ -162,7 +190,7 @@ defmodule SymphonyElixir.ExecutionWorkerDeploymentTest do
     assert workflow =~ "--tmpfs /worker/workspaces:rw,exec,mode=1777"
     assert workflow =~ "mise exec -- mix --version"
     assert length(Regex.scan(~r/! command -v node && ! command -v npm && ! command -v npx/, workflow)) == 8
-    assert length(Regex.scan(~r/&& command -v codex &&/, workflow)) == 5
+    assert length(Regex.scan(~r/&& command -v codex && command -v codex-code-mode-host &&/, workflow)) == 5
     assert length(Regex.scan(~r/codex app-server --help/, workflow)) == 5
     assert length(Regex.scan(~r/codex --version/, workflow)) == 5
     assert workflow =~ "mix format --check-formatted"

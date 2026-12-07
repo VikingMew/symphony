@@ -27,8 +27,8 @@ Execution ownership is deliberately exclusive. The default centralized Panel com
 with local execution, so its image contains Codex and its service mounts `codex_home`. The
 published worker-mode Panel is pure control: it is built with `SYMPHONY_EMBED_CODEX=false`, has no
 Codex binary or `CODEX_HOME`, and does not mount Codex credentials. The `execution-worker` image
-contains the checksum-verified standalone Codex binary and no Codex-provided Node.js, npm, or npx
-runtime. Its `execution_worker_codex` volume stores configuration, logs, and
+contains the checksum-verified standalone Codex binary and `codex-code-mode-host`, with no
+Codex-provided Node.js, npm, or npx runtime. Its `execution_worker_codex` volume stores configuration, logs, and
 session data, while `compose.host-override.yaml` binds the host's live `auth.json` over the deeper
 `/home/symphony/.codex/auth.json` path.
 
@@ -111,7 +111,7 @@ docker compose -f compose.yaml -f compose.host-override.yaml --env-file .env run
   test "$(id -u)" = 10002 &&
   test "$SYMPHONY_ROLE" = worker &&
   test -z "$DATABASE_URL" && test -n "$LINEAR_API_KEY" &&
-  command -v codex && command -v gh && command -v git && command -v make && command -v mise &&
+  command -v codex && command -v codex-code-mode-host && command -v gh && command -v git && command -v make && command -v mise &&
   command -v mix && command -v elixir && command -v erl &&
   mise --version && mise exec -- mix --version
 '
@@ -124,7 +124,18 @@ It installs Codex `0.174.0` directly from the official Linux musl archive: `amd6
 `f724403204e9c42ce4d4f7d4a3de15b1d7aadb267cd0dd86e1f8d6e6da54aca1`, while `arm64` selects
 `aarch64-unknown-linux-musl` with SHA-256
 `0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f`. Upgrades update the root
-`CODEX_VERSION` and both checksum arguments together before publication.
+`CODEX_VERSION` and all four CLI/host architecture checksum arguments together before publication.
+
+The bundled `codex-code-mode-host` enables dynamic/code-mode tools, including Linear tools.
+It uses `codex-code-mode-host-${codex_target}.tar.gz` from the same
+`rust-v${CODEX_VERSION}` release: `x86_64-unknown-linux-musl` uses
+`CODEX_CODE_MODE_AMD64_SHA256=9cdd310f36f72e7cab61856a9e21820512235bd41923eab1f86cf73623d11e74`,
+and `aarch64-unknown-linux-musl` uses
+`CODEX_CODE_MODE_ARM64_SHA256=3aa036ef5704bd69b6a879a2cd660269fb34419423773fbbe0fe491b25198`.
+The archive is checksum-verified before extraction and installed with mode 755 at
+`/usr/local/bin/codex-code-mode-host`. CI smoke asserts `command -v codex-code-mode-host`
+for every Codex-capable image while retaining the Node.js/npm/npx absence checks.
+
 `MIX_HOME`, `HEX_HOME`, `MISE_CACHE_DIR`, and `XDG_CACHE_HOME` all point into the writable
 `/worker/cache` volume;
 project build output remains in the writable `/worker/workspaces` volume while the root filesystem

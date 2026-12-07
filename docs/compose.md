@@ -146,7 +146,7 @@ Build and verify the release image:
 docker compose build
 docker compose run --rm --no-deps symphony sh -lc '
   id && test "$(id -u)" != 0 &&
-  codex --version && gh --version && git --version && ssh -V && rg --version &&
+  command -v codex-code-mode-host && codex --version && gh --version && git --version && ssh -V && rg --version &&
   mise --version && mix --version && elixir --version && erl -version && make --version &&
   test ! -e /app/mix.exs && test ! -d /app/config && test ! -d /app/test
 '
@@ -173,11 +173,22 @@ CLI release, `0.174.0`. Its standalone-binary stage maps `amd64` to
 `f724403204e9c42ce4d4f7d4a3de15b1d7aadb267cd0dd86e1f8d6e6da54aca1` and `arm64` to
 `aarch64-unknown-linux-musl` with SHA-256
 `0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f`. It verifies the selected
-official release archive before extraction and installs only `/usr/local/bin/codex`. The default
-`symphony` build, SSH `worker`, and `execution-worker` targets copy that file; the Codex packaging
+official release archive before extraction and installs `/usr/local/bin/codex` and
+`/usr/local/bin/codex-code-mode-host`. The default
+`symphony` build, SSH `worker`, and `execution-worker` targets copy both files; the Codex packaging
 adds no Node.js, npm, npx, or JavaScript wrapper. `SYMPHONY_EMBED_CODEX` defaults to `true` so local
 centralized builds retain their local-worker toolchain; only the published worker Panel sets it to
 `false`. Override these pins only as one explicit, validated image change.
+
+The bundled `codex-code-mode-host` enables dynamic/code-mode tools, including Linear tools.
+It uses `codex-code-mode-host-${codex_target}.tar.gz` from the same
+`rust-v${CODEX_VERSION}` release: `x86_64-unknown-linux-musl` uses
+`CODEX_CODE_MODE_AMD64_SHA256=9cdd310f36f72e7cab61856a9e21820512235bd41923eab1f86cf73623d11e74`,
+and `aarch64-unknown-linux-musl` uses
+`CODEX_CODE_MODE_ARM64_SHA256=3aa036ef5704bd69b6a879a2cd660269fb34419423773fbbe0fe491b25198`.
+The archive is checksum-verified before extraction and installed with mode 755 at
+`/usr/local/bin/codex-code-mode-host`. CI smoke asserts `command -v codex-code-mode-host`
+for every Codex-capable image while retaining the Node.js/npm/npx absence checks.
 
 Those three Codex-capable targets also inherit one build-time toolchain stage. It pins mise to
 `2025.8.16` and the base image to Elixir `1.19.5-otp-28`; `mise.toml` remains the project contract
@@ -383,7 +394,10 @@ docker compose build --pull
 ```
 
 When an upgrade changes `Dockerfile:4` `ARG CODEX_VERSION`, update the matching official release
-digests in `CODEX_AMD64_SHA256` and `CODEX_ARM64_SHA256` in the same change. Confirm that the
+digests in `CODEX_AMD64_SHA256`, `CODEX_ARM64_SHA256`,
+`CODEX_CODE_MODE_AMD64_SHA256`, and `CODEX_CODE_MODE_ARM64_SHA256` in the same change.
+Include both the CLI and host archives from that release in the version/checksum checklist.
+Confirm that the
 `amd64` asset remains `x86_64-unknown-linux-musl` and the `arm64` asset remains
 `aarch64-unknown-linux-musl`, then complete this checklist before starting the upgraded services.
 `CODEX_IMAGE` must be the Codex-capable image built from that change: `symphony:local` for the

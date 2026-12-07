@@ -61,8 +61,8 @@ and replaces the Panel volume list without `codex_home`. Centralized local Panel
 only machine-specific worker binds, currently the host `auth.json` bind. It does not define image,
 build, profile, service identity, execution mode, network, pull policy, or release-shape values.
 
-Every Codex-capable image copies only `/usr/local/bin/codex` from the shared standalone-binary
-stage. That stage pins Codex `0.174.0`, maps `amd64` to `x86_64-unknown-linux-musl` with SHA-256
+Every Codex-capable image copies `/usr/local/bin/codex` and `/usr/local/bin/codex-code-mode-host` from the shared
+standalone-binary stage. That stage pins Codex `0.174.0`, maps `amd64` to `x86_64-unknown-linux-musl` with SHA-256
 `f724403204e9c42ce4d4f7d4a3de15b1d7aadb267cd0dd86e1f8d6e6da54aca1`, maps `arm64` to
 `aarch64-unknown-linux-musl` with SHA-256
 `0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f`, and verifies the selected
@@ -70,6 +70,16 @@ official release archive before extraction. The Codex packaging adds no Node.js,
 `node_modules`, or JavaScript wrapper. The published worker-mode Panel selects the Codex-free stage.
 CI owns runtime smoke for both architectures; implementation validation remains static and never
 invokes a container engine.
+
+The bundled `codex-code-mode-host` enables dynamic/code-mode tools, including Linear tools.
+It uses `codex-code-mode-host-${codex_target}.tar.gz` from the same
+`rust-v${CODEX_VERSION}` release: `x86_64-unknown-linux-musl` uses
+`CODEX_CODE_MODE_AMD64_SHA256=9cdd310f36f72e7cab61856a9e21820512235bd41923eab1f86cf73623d11e74`,
+and `aarch64-unknown-linux-musl` uses
+`CODEX_CODE_MODE_ARM64_SHA256=3aa036ef5704bd69b6a879a2cd660269fb34419423773fbbe0fe491b25198`.
+The archive is checksum-verified before extraction and installed with mode 755 at
+`/usr/local/bin/codex-code-mode-host`. CI smoke asserts `command -v codex-code-mode-host`
+for every Codex-capable image while retaining the Node.js/npm/npx absence checks.
 
 Operators provide one full lowercase commit SHA to `scripts/deploy.sh deploy` or `check`. The
 deploy command explicitly pulls the Panel and worker images before the PostgreSQL custom-format
