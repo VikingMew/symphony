@@ -97,6 +97,29 @@ defmodule SymphonyElixir.Codex.DynamicTool.Sections.RequestExecution do
       }
       """
 
+      @comment_update_mutation """
+      mutation SymphonyLinearTaskCommentUpdate($id: String!, $body: String!) {
+        commentUpdate(id: $id, input: {body: $body}) {
+          success
+          comment {
+            id
+            updatedAt
+          }
+        }
+      }
+      """
+
+      @issue_comments_query """
+      query SymphonyLinearTaskComments($id: String!, $after: String) {
+        issue(id: $id) {
+          comments(first: 100, after: $after) {
+            nodes { id }
+            pageInfo { hasNextPage endCursor }
+          }
+        }
+      }
+      """
+
       @attachment_create_mutation """
       mutation SymphonyLinearTaskAttachmentCreate($input: AttachmentCreateInput!) {
         attachmentCreate(input: $input) {
@@ -148,7 +171,11 @@ defmodule SymphonyElixir.Codex.DynamicTool.Sections.RequestExecution do
           },
           "comment" => %{
             "type" => ["string", "null"],
-            "description" => "Comment to append to the task."
+            "description" => "Comment body to append or replace when comment_id is supplied."
+          },
+          "comment_id" => %{
+            "type" => ["string", "null"],
+            "description" => "Existing current-issue comment to update instead of appending."
           },
           "target_state" => %{
             "type" => ["string", "null"],

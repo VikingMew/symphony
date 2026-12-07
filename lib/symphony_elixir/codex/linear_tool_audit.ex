@@ -164,8 +164,6 @@ defmodule SymphonyElixir.Codex.LinearToolAudit do
 
   defp error_reason(_error), do: nil
 
-  defp safe_arguments(arguments), do: Redaction.payload(arguments, 500)
-
   defp issue_identifier(opts) do
     case Keyword.get(opts, :issue) do
       %{identifier: identifier} when is_binary(identifier) -> identifier
@@ -216,4 +214,12 @@ defmodule SymphonyElixir.Codex.LinearToolAudit do
   end
 
   defp drop_nil_values(map), do: map |> Enum.reject(fn {_key, value} -> is_nil(value) end) |> Map.new()
+
+  defp safe_arguments(arguments) when is_map(arguments) do
+    arguments
+    |> Map.drop(["comment", :comment])
+    |> Redaction.payload(500)
+  end
+
+  defp safe_arguments(arguments), do: Redaction.payload(arguments, 500)
 end

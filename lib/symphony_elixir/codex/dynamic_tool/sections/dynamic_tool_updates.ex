@@ -41,6 +41,7 @@ defmodule SymphonyElixir.Codex.DynamicTool.Sections.DynamicToolUpdates do
         result =
           with {:ok, issue_id} <- issue_id_from_opts(opts),
                {:ok, profile} <- profile_from_opts(opts),
+               :ok <- validate_comment_ownership(issue_id, payload, opts),
                :ok <- validate_refinement_quality(payload, profile, issue_id, opts),
                :ok <- validate_pull_request_created(payload, profile, opts) do
             if implementation_completion_request?(payload, profile) do
@@ -100,7 +101,7 @@ defmodule SymphonyElixir.Codex.DynamicTool.Sections.DynamicToolUpdates do
 
         with {:ok, issue_update} <- maybe_update_issue(issue_id, payload, opts),
              {:ok, reference_links} <- maybe_link_references(issue_id, payload, opts),
-             {:ok, comment_update} <- maybe_create_comment(issue_id, payload, opts) do
+             {:ok, comment_update} <- maybe_write_comment(issue_id, payload, opts) do
           record_refinement_measurement(measurement, opts)
 
           {:ok,
@@ -162,7 +163,7 @@ defmodule SymphonyElixir.Codex.DynamicTool.Sections.DynamicToolUpdates do
       defp complete_implementation_handoff(issue_id, payload, opts) do
         with {:ok, review_intent} <- prepare_review_intent(opts),
              {:ok, reference_links} <- maybe_link_references(issue_id, payload, opts),
-             {:ok, comment_update} <- maybe_create_comment(issue_id, payload, opts),
+             {:ok, comment_update} <- maybe_write_comment(issue_id, payload, opts),
              {:ok, issue_update} <- maybe_update_issue(issue_id, payload, opts),
              :ok <- arm_review_intent(review_intent, opts) do
           {:ok,
@@ -313,30 +314,70 @@ defmodule SymphonyElixir.Codex.DynamicTool.Sections.DynamicToolUpdates do
         end
       end
 
-      defp maybe_create_comment(issue_id, payload, opts) do
+      defp maybe_write_comment(issue_id, payload, opts) do
         body =
           payload
           |> Map.get("comment")
           |> append_json_section("Result", Map.get(payload, "result"))
           |> append_json_section("References", Map.get(payload, "references"))
 
-        case body do
-          body when is_binary(body) ->
-            if String.trim(body) == "" do
-              {:ok, nil}
-            else
-              create_comment(issue_id, body, opts)
-            end
+        case Map.get(payload, "comment_id") do
+          nil -> maybe_append_comment(issue_id, body, opts)
+          comment_id -> update_comment(comment_id, body || "", opts)
+        end
+      end
+
+      defp maybe_append_comment(issue_id, body, opts) when is_binary(body) do
+        if String.trim(body) == "", do: {:ok, nil}, else: create_comment(issue_id, body, opts)
+      end
+
+      defp maybe_append_comment(_issue_id, _body, _opts), do: {:ok, nil}
+
+      defp validate_comment_ownership(issue_id, %{"comment_id" => comment_id}, opts) do
+        find_issue_comment(issue_id, comment_id, nil, opts)
+      end
+
+      defp validate_comment_ownership(_issue_id, _payload, _opts), do: :ok
+
+      defp find_issue_comment(issue_id, comment_id, cursor, opts) do
+        with {:ok, response} <- graphql(opts, @issue_comments_query, %{"id" => issue_id, "after" => cursor}),
+             %{"nodes" => nodes, "pageInfo" => page_info} when is_list(nodes) <-
+               get_in(response, ["data", "issue", "comments"]) do
+          if Enum.any?(nodes, &match?(%{"id" => ^comment_id}, &1)) do
+            :ok
+          else
+            next_comment_page(issue_id, comment_id, cursor, page_info, opts)
+          end
+        else
+          _ -> {:error, :linear_comment_ownership_check_failed}
+        end
+      end
+
+      defp next_comment_page(issue_id, comment_id, cursor, %{"hasNextPage" => true, "endCursor" => next}, opts)
+           when is_binary(next) and next != "" and next != cursor do
+        find_issue_comment(issue_id, comment_id, next, opts)
+      end
+
+      defp next_comment_page(_issue_id, _comment_id, _cursor, %{"hasNextPage" => false}, _opts),
+        do: {:error, :linear_comment_not_found}
+
+      defp next_comment_page(_issue_id, _comment_id, _cursor, _page_info, _opts),
+        do: {:error, :linear_comment_ownership_check_failed}
+
+      defp update_comment(comment_id, body, opts) do
+        case graphql(opts, @comment_update_mutation, %{"id" => comment_id, "body" => body}) do
+          {:ok, %{"data" => %{"commentUpdate" => %{"success" => true} = comment}}} ->
+            {:ok, Map.put(comment, "operation", "updated")}
 
           _ ->
-            {:ok, nil}
+            {:error, :linear_comment_update_failed}
         end
       end
 
       defp create_comment(issue_id, body, opts) do
         case graphql(opts, @comment_create_mutation, %{"issueId" => issue_id, "body" => body}) do
           {:ok, %{"data" => %{"commentCreate" => %{"success" => true} = comment}}} ->
-            {:ok, comment}
+            {:ok, Map.put(comment, "operation", "created")}
 
           {:ok, response} ->
             {:error, {:linear_comment_create_failed, response}}
@@ -686,6 +727,11 @@ defmodule SymphonyElixir.Codex.DynamicTool.Sections.DynamicToolUpdates do
 
       defp typed_reason(reason) when reason in [:missing_linear_api_token, :missing_linear_project_slug],
         do: {Atom.to_string(reason), false}
+
+      defp typed_reason(:linear_comment_not_found), do: {"linear_comment_not_found", false}
+
+      defp typed_reason(reason) when reason in [:linear_comment_ownership_check_failed, :linear_comment_update_failed],
+        do: {Atom.to_string(reason), true}
 
       defp typed_reason(_reason), do: {"restricted_tool_failed", false}
 

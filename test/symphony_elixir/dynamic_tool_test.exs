@@ -19,6 +19,8 @@ defmodule SymphonyElixir.Codex.DynamicToolTest do
     assert Map.has_key?(read_props, "include_activity")
     assert Map.has_key?(read_props, "activity_limit")
     assert Map.has_key?(update_props, "comment")
+    assert update_props["comment_id"]["type"] == ["string", "null"]
+    assert Enum.find(specs, &(&1["name"] == "linear_task_update"))["inputSchema"]["additionalProperties"] == false
     assert Map.has_key?(update_props, "target_state")
     assert Map.has_key?(create_props, "evidence")
     assert Enum.any?(DynamicTool.tool_specs(), &(&1["name"] == "linear_graphql")) == false
