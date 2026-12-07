@@ -9,6 +9,7 @@ defmodule SymphonyElixir.Codex.DynamicTool.Policy do
       %{}
       |> put_optional_string(arguments, "description")
       |> put_optional_string(arguments, "comment")
+      |> put_optional_comment_id(arguments)
       |> put_optional_string(arguments, "target_state")
       |> put_optional_map(arguments, "result")
       |> put_optional_map(arguments, "references")
@@ -64,6 +65,19 @@ defmodule SymphonyElixir.Codex.DynamicTool.Policy do
       nil -> payload
       value when is_binary(value) -> Map.put(payload, field, value)
       _ -> throw({:invalid_field, field})
+    end
+  end
+
+  defp put_optional_comment_id(payload, arguments) do
+    case SymphonyElixir.Payload.get_any(arguments, ["comment_id", :comment_id]) do
+      nil ->
+        payload
+
+      value when is_binary(value) ->
+        if String.trim(value) == "", do: throw({:invalid_field, "comment_id"}), else: Map.put(payload, "comment_id", value)
+
+      _ ->
+        throw({:invalid_field, "comment_id"})
     end
   end
 

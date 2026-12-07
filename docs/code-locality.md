@@ -67,6 +67,15 @@ SYM-197 retains the existing deterministic sample: no code files were added or r
 The host archive names, architecture mappings, checksums, and mode 755 are intentional
 release-artifact/install contract literals; `CODEX_VERSION` remains the single version pin.
 
+SYM-198 adds a focused comment-boundary test file; its deterministic change-locality sample is
+the sorted changed Elixir paths (all seven): dynamic-tool policy, request execution, update execution,
+LinearToolAudit, policy tests, comment tests, and dynamic-tool tests. Each retains one existing
+boundary or tests that boundary; comment tests are separate to keep the existing 992-line test file
+within the file limit. GraphQL field names, created/updated discriminants, and the comments page
+size of 100 are protocol literals; test IDs and timestamps are fixture data. No existing comments
+were changed. The two existing macro split entries retain their owners and cuts with refreshed
+measurements; this dateless manifest has no due-date field.
+
 ## L-04 deterministic sample
 
 Sort the canonical 521-file code set. Let `n = 521`, `s = max(20, ceil(n / 10)) = 53`, and select
@@ -158,8 +167,8 @@ mechanism.
 | `lib/symphony_elixir/codex/app_server.ex` | `handle_incoming/7@635` | 89 | Extract named helpers or view components at the existing control-flow boundaries. | Symphony maintainers |
 | `lib/symphony_elixir/codex/app_server.ex` | `handle_turn_method/7@803` | 77 | Extract named helpers or view components at the existing control-flow boundaries. | Symphony maintainers |
 | `lib/symphony_elixir/codex/app_server.ex` | `run_turn/4@87` | 102 | Extract named helpers or view components at the existing control-flow boundaries. | Symphony maintainers |
-| `lib/symphony_elixir/codex/dynamic_tool/sections/request_execution.ex` | `__using__/1@6` | 575 | Replace the compile-time section with cohesive helper modules after behavior-locking extraction. | Symphony maintainers |
-| `lib/symphony_elixir/codex/dynamic_tool/sections/dynamic_tool_updates.ex` | `__using__/1@6` | 694 | Replace the compile-time section with cohesive helper modules after behavior-locking extraction. | Symphony maintainers |
+| `lib/symphony_elixir/codex/dynamic_tool/sections/request_execution.ex` | `__using__/1@6` | 602 | Replace the compile-time section with cohesive helper modules after behavior-locking extraction. | Symphony maintainers |
+| `lib/symphony_elixir/codex/dynamic_tool/sections/dynamic_tool_updates.ex` | `__using__/1@6` | 740 | Replace the compile-time section with cohesive helper modules after behavior-locking extraction. | Symphony maintainers |
 | `lib/symphony_elixir/config/schema/sections/defaults.ex` | `__using__/1@6` | 286 | Replace the compile-time section with cohesive helper modules after behavior-locking extraction. | Symphony maintainers |
 | `lib/symphony_elixir/config/schema/sections/defaults.ex` | `default_profiles/0@86` | 79 | Extract named helpers or view components at the existing control-flow boundaries. | Symphony maintainers |
 | `lib/symphony_elixir/config/schema/sections/parsing.ex` | `__using__/1@6` | 278 | Replace the compile-time section with cohesive helper modules after behavior-locking extraction. | Symphony maintainers |

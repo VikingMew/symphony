@@ -11,6 +11,16 @@ defmodule SymphonyElixir.Codex.DynamicTool.PolicyTest do
     assert {:error, {:invalid_field, "references"}} = Policy.normalize_update_arguments(%{"references" => ["bad"]})
   end
 
+  test "comment IDs accept nonempty strings and reject empty or non-string values" do
+    assert {:ok, %{"comment_id" => "comment-1"}} = Policy.normalize_update_arguments(%{"comment_id" => "comment-1"})
+    assert {:ok, %{"comment_id" => "comment-1"}} = Policy.normalize_update_arguments(%{comment_id: "comment-1"})
+    assert {:ok, %{"comment" => "append"}} = Policy.normalize_update_arguments(%{"comment_id" => nil, "comment" => "append"})
+
+    for value <- ["", "  ", 1, false, [], %{}] do
+      assert {:error, {:invalid_field, "comment_id"}} = Policy.normalize_update_arguments(%{"comment_id" => value})
+    end
+  end
+
   test "accepts legacy and Codex pull request reference pairs without mixing" do
     legacy = %{"references" => %{"pr_url" => "https://github.com/acme/app/pull/1", "pr_proof" => "proof"}}
     codex = %{"references" => %{"pull_request" => "https://github.com/acme/app/pull/2", "pull_request_completion_proof" => "proof-2"}}
