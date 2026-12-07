@@ -114,4 +114,18 @@ defmodule SymphonyElixir.Codex.ModelCatalogTest do
     assert ModelCatalog.supports_reasoning_effort?("gpt-6.1-terra", "ultra")
     assert ModelCatalog.supports_reasoning_effort?("gpt-5.6-luna", "ultra") == false
   end
+
+  test "Symphony defaults to astra with medium effort without changing raw model evidence" do
+    assert ModelCatalog.default_model() == "gpt-6.2-astra"
+    assert ModelCatalog.default_reasoning_effort() == "medium"
+
+    astra = Enum.find(ModelCatalog.models(), &(&1.model == ModelCatalog.default_model()))
+
+    assert astra.default_reasoning_effort == "low"
+
+    assert ModelCatalog.supports_reasoning_effort?(
+             ModelCatalog.default_model(),
+             ModelCatalog.default_reasoning_effort()
+           )
+  end
 end

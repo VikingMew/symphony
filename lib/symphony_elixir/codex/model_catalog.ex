@@ -14,6 +14,9 @@ defmodule SymphonyElixir.Codex.ModelCatalog do
     below on 2026-12-06.
   - The same initialized app-server accepted Symphony's `thread/start` and
     `turn/start` payloads for all 46 model and effort pairs below.
+  - Symphony selects `gpt-6.2-astra` with `medium` effort by default. This
+    product default is separate from the raw `model/list` default effort stored
+    on each row.
   """
 
   @type effort :: %{
@@ -38,6 +41,9 @@ defmodule SymphonyElixir.Codex.ModelCatalog do
     accepted_turn_count: 46,
     captured_at: "2026-12-06"
   }
+
+  @default_model "gpt-6.2-astra"
+  @default_reasoning_effort "medium"
 
   @effort_descriptions %{
     "low" => "Fast responses with lighter reasoning",
@@ -110,6 +116,12 @@ defmodule SymphonyElixir.Codex.ModelCatalog do
   @spec source_evidence() :: map()
   def source_evidence, do: @snapshot
 
+  @spec default_model() :: String.t()
+  def default_model, do: @default_model
+
+  @spec default_reasoning_effort() :: String.t()
+  def default_reasoning_effort, do: @default_reasoning_effort
+
   @spec models() :: [model()]
   def models do
     Enum.map(@models, &normalize_model/1)
@@ -179,7 +191,7 @@ defmodule SymphonyElixir.Codex.ModelCatalog do
   end
 
   defp model_label(row) do
-    "#{row.display_name} (default #{row.default_reasoning_effort})"
+    "#{row.display_name} (Codex default #{row.default_reasoning_effort})"
   end
 
   defp effort_label(effort) do

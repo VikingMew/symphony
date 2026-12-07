@@ -416,6 +416,8 @@ docker run --rm --entrypoint codex "$CODEX_IMAGE" --version \
 3. Update `SymphonyElixir.Codex.ModelCatalog` from the captured evidence: set `codex_version` to
    the recorded `codex --version`, replace the model rows with the `model/list` rows, and replace
    each row's `supported_reasoning_efforts` with `supportedReasoningEfforts` from that response.
+   Revalidate the separately declared Symphony product default model and effort against those raw
+   rows; do not rewrite a row's Codex-reported default to express product policy.
 4. Against the same initialized target app-server, submit and retain one accepted turn for every
    model x effort pair that remains in the catalog. Remove every pair that returns an app-server
    rejection; do not leave an unaccepted pair available to Settings.

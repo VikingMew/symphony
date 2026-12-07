@@ -327,8 +327,10 @@ mise links the preinstalled runtimes during the image build, so `mise exec` does
 in an issue workspace. The matching eight-row code-owned catalog exposes `gpt-6.2-sol`,
 `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, and
 `gpt-5.6-luna` to workflow validation and Settings / Runtime. Save instance-owned selector changes
-directly in Runtime or through Import;
-subsequent turns read the persisted values. Mutable Mix, Hex, mise, and XDG-aware build-tool caches
+directly in Runtime or through Import; absent selectors use Symphony's catalog-backed product
+default, `gpt-6.2-astra` with `medium` reasoning effort. The catalog retains the raw
+`model/list` default effort separately. Subsequent turns read the resolved values. Mutable Mix,
+Hex, mise, and XDG-aware build-tool caches
 live under each target's
 existing writable workspace/cache volume and remain usable with the read-only root filesystem.
 Builds also accept `ELIXIR_IMAGE`, `APT_DEBIAN_MIRROR`, `APT_SECURITY_MIRROR`, and

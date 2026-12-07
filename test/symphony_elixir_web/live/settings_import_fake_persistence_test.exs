@@ -188,8 +188,8 @@ defmodule SymphonyElixirWeb.Live.SettingsImportFakePersistenceTest do
              "#workflow-codex-reasoning-effort option[selected][value='xhigh']"
            )
 
-    assert runtime_html =~ "Use Codex default"
-    assert runtime_html =~ "Use selected model or Codex default"
+    assert runtime_html =~ "Use Symphony default (GPT-6.2-Astra)"
+    assert runtime_html =~ "Use Symphony default (medium)"
   end
 
   test "combined import shows and rejects project authority conflicts without durable writes" do

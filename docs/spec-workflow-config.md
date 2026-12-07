@@ -315,6 +315,10 @@ The selector values come from `SymphonyElixir.Codex.ModelCatalog`, captured from
 Codex version by an initialized `codex app-server` `model/list` request with
 `includeHidden=false` and `limit=100`. The snapshot rows are:
 
+`ModelCatalog.default_model/0` and `default_reasoning_effort/0` define Symphony's product default
+as `gpt-6.2-astra` with `medium` effort. This product policy is separate from the raw
+`defaultReasoningEffort=low` returned for the `gpt-6.2-astra` row by `model/list`.
+
 `Dockerfile:4` `ARG CODEX_VERSION` is the sole definition point for changing the Codex CLI
 version. The shared standalone-binary stage maps `amd64` to `x86_64-unknown-linux-musl` and
 `arm64` to `aarch64-unknown-linux-musl`; `CODEX_AMD64_SHA256` and `CODEX_ARM64_SHA256` pin the two
@@ -325,7 +329,7 @@ from the resulting Codex-capable image. That pull request MUST update the snapsh
 and schema-generation command in the evidence above. Follow the Codex version-bump checklist in
 `docs/compose.md` for the required pin, capture, and selector acceptance procedure.
 
-| model | label | default effort | supported efforts |
+| model | label | Codex-reported default effort | supported efforts |
 | --- | --- | --- | --- |
 | `gpt-6.2-sol` | GPT-6.2-Sol | `low` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
 | `gpt-6.2-astra` | GPT-6.2-Astra | `low` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
@@ -338,13 +342,13 @@ and schema-generation command in the evidence above. Follow the Codex version-bu
 
 Validation rules:
 
-- Omitted or blank `model` and `reasoning_effort` values normalize to absent config and MUST NOT
-  send empty string overrides.
+- Omitted or blank `model` and `reasoning_effort` values resolve to Symphony's catalog-backed
+  product defaults, `gpt-6.2-astra` and `medium`; they MUST NOT send empty string overrides.
 - Explicit `model` MUST exist in the catalog snapshot.
 - Explicit `reasoning_effort` without explicit `model` MUST exist in the union of catalog efforts.
 - Explicit `model` plus `reasoning_effort` MUST use an effort supported by that model row.
-- Settings selectors and schema validation MUST read the same code-owned catalog source. Settings
-  MUST NOT provide a free-text custom model input.
+- Settings selectors, product defaults, and schema validation MUST read the same code-owned catalog
+  source. Settings MUST NOT provide a free-text custom model input.
 - `codex.command` MUST NOT set `model` or `model_reasoning_effort` through `-c` / `--config`, and
   MUST NOT use the synonymous `-m` / `--model` option. Validation errors MUST identify
   `codex.command` and direct the operator to the Settings / Runtime selectors. Other command

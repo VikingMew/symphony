@@ -71,7 +71,7 @@
       owner: "Symphony maintainers",
       split: "Replace the compile-time section with cohesive helper modules after behavior-locking extraction.",
       path: "lib/symphony_elixir/config/schema/sections/types.ex",
-      lines: 596,
+      lines: 599,
       identifier: "__using__/1@6"
     },
     %{

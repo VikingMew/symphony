@@ -97,14 +97,14 @@ defmodule SymphonyElixir.Config.SchemaTest do
     assert message =~ "blocked_rate_max"
   end
 
-  test "codex model and reasoning effort are optional catalog-backed fields" do
+  test "codex model and reasoning effort use catalog-backed product defaults" do
     assert {:ok, settings} = Schema.parse(%{})
-    assert settings.codex.model == nil
-    assert settings.codex.reasoning_effort == nil
+    assert settings.codex.model == "gpt-6.2-astra"
+    assert settings.codex.reasoning_effort == "medium"
 
     external = Schema.to_external_config(settings)
-    assert Map.has_key?(external["codex"], "model") == false
-    assert Map.has_key?(external["codex"], "reasoning_effort") == false
+    assert external["codex"]["model"] == "gpt-6.2-astra"
+    assert external["codex"]["reasoning_effort"] == "medium"
 
     assert {:ok, settings} =
              Schema.parse(%{
@@ -143,11 +143,11 @@ defmodule SymphonyElixir.Config.SchemaTest do
                }
              })
 
-    assert settings.codex.model == nil
-    assert settings.codex.reasoning_effort == nil
+    assert settings.codex.model == "gpt-6.2-astra"
+    assert settings.codex.reasoning_effort == "medium"
     external = Schema.to_external_config(settings)
-    assert Map.has_key?(external["codex"], "model") == false
-    assert Map.has_key?(external["codex"], "reasoning_effort") == false
+    assert external["codex"]["model"] == "gpt-6.2-astra"
+    assert external["codex"]["reasoning_effort"] == "medium"
   end
 
   test "codex model and reasoning effort validation rejects invalid catalog values" do

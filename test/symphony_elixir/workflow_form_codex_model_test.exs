@@ -1,7 +1,28 @@
 defmodule SymphonyElixir.WorkflowFormCodexModelTest do
   use SymphonyElixir.TestSupport
 
-  alias SymphonyElixir.WorkflowForm
+  alias SymphonyElixir.Config.Schema
+  alias SymphonyElixir.{WorkflowForm, WorkflowSettingsPackage}
+
+  test "empty workflow form uses the Symphony product model defaults" do
+    draft = WorkflowForm.empty()
+
+    assert draft["codex_model"] == "gpt-6.2-astra"
+    assert draft["codex_reasoning_effort"] == "medium"
+    assert WorkflowForm.field_errors(draft) == %{}
+
+    assert {:ok, config} = WorkflowForm.to_config(draft)
+    assert get_in(config, ["codex", "model"]) == "gpt-6.2-astra"
+    assert get_in(config, ["codex", "reasoning_effort"]) == "medium"
+  end
+
+  test "example workflow imports the Symphony product model defaults" do
+    yaml = File.read!("docs/examples/workflow.yml")
+    assert {:ok, "workflow.yml", draft} = WorkflowSettingsPackage.import_draft(yaml, WorkflowForm.empty())
+
+    assert draft["codex_model"] == "gpt-6.2-astra"
+    assert draft["codex_reasoning_effort"] == "medium"
+  end
 
   test "round-trips codex model and reasoning effort through workflow raw content" do
     model_efforts = [
@@ -35,7 +56,7 @@ defmodule SymphonyElixir.WorkflowFormCodexModelTest do
     end
   end
 
-  test "blank selectors clear model and reasoning effort instead of preserving base values" do
+  test "blank selectors clear explicit values and resolve to product defaults" do
     draft =
       WorkflowForm.from_loaded(%{
         config: %{
@@ -53,6 +74,10 @@ defmodule SymphonyElixir.WorkflowFormCodexModelTest do
     assert {:ok, config} = WorkflowForm.to_config(draft)
     assert Map.has_key?(config["codex"], "model") == false
     assert Map.has_key?(config["codex"], "reasoning_effort") == false
+
+    assert {:ok, settings} = Schema.parse(config)
+    assert settings.codex.model == "gpt-6.2-astra"
+    assert settings.codex.reasoning_effort == "medium"
   end
 
   test "codex selector field errors reject unknown values and unsupported combinations" do
