@@ -4,6 +4,8 @@ ARG ELIXIR_IMAGE=elixir:1.19.5-otp-28-slim
 ARG CODEX_VERSION=0.174.0
 ARG CODEX_AMD64_SHA256=f724403204e9c42ce4d4f7d4a3de15b1d7aadb267cd0dd86e1f8d6e6da54aca1
 ARG CODEX_ARM64_SHA256=0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f
+ARG CODEX_CODE_MODE_AMD64_SHA256=9cdd310f36f72e7cab61856a9e21820512235bd41923eab1f86cf73623d11e74
+ARG CODEX_CODE_MODE_ARM64_SHA256=3aa036ef5704bd69b6a879a2cd660269fb34419423773fbbe0fe491109b25198
 ARG MISE_VERSION=2025.8.16
 ARG SYMPHONY_EMBED_CODEX=true
 
@@ -39,11 +41,13 @@ FROM toolchain AS codex
 ARG CODEX_VERSION
 ARG CODEX_AMD64_SHA256
 ARG CODEX_ARM64_SHA256
+ARG CODEX_CODE_MODE_AMD64_SHA256
+ARG CODEX_CODE_MODE_ARM64_SHA256
 ARG TARGETARCH
 
 RUN case "$TARGETARCH" in \
-      amd64) codex_target=x86_64-unknown-linux-musl; codex_sha256="$CODEX_AMD64_SHA256" ;; \
-      arm64) codex_target=aarch64-unknown-linux-musl; codex_sha256="$CODEX_ARM64_SHA256" ;; \
+      amd64) codex_target=x86_64-unknown-linux-musl; codex_sha256="$CODEX_AMD64_SHA256"; codex_code_mode_sha256="$CODEX_CODE_MODE_AMD64_SHA256" ;; \
+      arm64) codex_target=aarch64-unknown-linux-musl; codex_sha256="$CODEX_ARM64_SHA256"; codex_code_mode_sha256="$CODEX_CODE_MODE_ARM64_SHA256" ;; \
       *) echo "unsupported Codex TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
     esac \
   && codex_archive="codex-${codex_target}.tar.gz" \
@@ -52,7 +56,14 @@ RUN case "$TARGETARCH" in \
     --output "/tmp/${codex_archive}" \
   && printf '%s  %s\n' "$codex_sha256" "/tmp/${codex_archive}" | sha256sum --check --strict \
   && tar --extract --gzip --file "/tmp/${codex_archive}" --directory /tmp \
-  && install -m 755 "/tmp/codex-${codex_target}" /usr/local/bin/codex
+  && install -m 755 "/tmp/codex-${codex_target}" /usr/local/bin/codex \
+  && codex_code_mode_archive="codex-code-mode-host-${codex_target}.tar.gz" \
+  && curl --fail --location --silent --show-error \
+    "https://github.com/openai/codex/releases/download/rust-v${CODEX_VERSION}/${codex_code_mode_archive}" \
+    --output "/tmp/${codex_code_mode_archive}" \
+  && printf '%s  %s\n' "$codex_code_mode_sha256" "/tmp/${codex_code_mode_archive}" | sha256sum --check --strict \
+  && tar --extract --gzip --file "/tmp/${codex_code_mode_archive}" --directory /tmp \
+  && install -m 755 "/tmp/codex-code-mode-host-${codex_target}" /usr/local/bin/codex-code-mode-host
 
 FROM toolchain AS worker
 
@@ -99,6 +110,7 @@ ENV HOME=/home/symphony \
     XDG_CACHE_HOME=/workspace/.cache
 
 COPY --from=codex /usr/local/bin/codex /usr/local/bin/codex
+COPY --from=codex /usr/local/bin/codex-code-mode-host /usr/local/bin/codex-code-mode-host
 
 EXPOSE 22
 CMD ["/usr/sbin/sshd", "-D", "-e"]
@@ -204,6 +216,7 @@ ENV CODEX_HOME=/home/symphony/.codex
 RUN install -d -o symphony -g symphony /home/symphony/.codex
 
 COPY --from=codex /usr/local/bin/codex /usr/local/bin/codex
+COPY --from=codex /usr/local/bin/codex-code-mode-host /usr/local/bin/codex-code-mode-host
 
 USER symphony
 
@@ -246,6 +259,7 @@ RUN if [ -n "$APT_DEBIAN_MIRROR" ]; then \
   && install -d -o symphony -g symphony /worker/workspaces /worker/cache /worker/logs /home/symphony/.codex
 
 COPY --from=codex /usr/local/bin/codex /usr/local/bin/codex
+COPY --from=codex /usr/local/bin/codex-code-mode-host /usr/local/bin/codex-code-mode-host
 COPY --from=build --chown=symphony:symphony /release /app
 
 USER symphony

@@ -63,6 +63,10 @@ The gate also runs through `scripts/check.sh` via `mix lint`.
 
 Final totals: **compliant 8; non-compliant 0; not applicable 0; total 8**.
 
+SYM-197 retains the existing deterministic sample: no code files were added or removed.
+The host archive names, architecture mappings, checksums, and mode 755 are intentional
+release-artifact/install contract literals; `CODEX_VERSION` remains the single version pin.
+
 ## L-04 deterministic sample
 
 Sort the canonical 521-file code set. Let `n = 521`, `s = max(20, ceil(n / 10)) = 53`, and select
@@ -72,7 +76,7 @@ concept can be understood in the file without navigating elsewhere.
 | File | Verdict and rationale |
 | --- | --- |
 | `.codex/skills/land/land_watch.py` | Pass — one repository automation command boundary. |
-| `.github/workflows/publish-image.yml` | Pass — one CI workflow and its repository check sequence. |
+| `.github/workflows/publish-image.yml` | Pass — one CI workflow and its repository check sequence; SYM-197 keeps host presence checks beside each Codex-capable image smoke. |
 | `config/config.exs` | Pass — one application configuration boundary. |
 | `lib/mix/tasks/docs.check.ex` | Pass — one named Mix command boundary. |
 | `lib/mix/tasks/workspace.before_remove.ex` | Pass — one named Mix command boundary. |

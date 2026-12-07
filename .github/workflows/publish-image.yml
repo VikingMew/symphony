@@ -161,7 +161,7 @@ jobs:
             --tmpfs /tmp:rw,mode=1777 --tmpfs /data/workspaces:rw,mode=1777 \
             symphony-toolchain:symphony-centralized sh -lc '
               command -v mise && command -v mix && command -v elixir && command -v erl && command -v make && command -v gh &&
-              ! command -v node && ! command -v npm && ! command -v npx && command -v codex &&
+              ! command -v node && ! command -v npm && ! command -v npx && command -v codex && command -v codex-code-mode-host &&
               test "$(codex --version)" = "codex-cli ${CODEX_VERSION}" && codex app-server --help >/dev/null &&
               test "$CODEX_HOME" = /home/symphony/.codex &&
               test "$(git config --system --get-all credential.https://github.com.helper)" = "!gh auth git-credential" &&
@@ -178,7 +178,7 @@ jobs:
             --tmpfs /tmp:rw,mode=1777 --tmpfs /workspace:rw,mode=1777 \
             symphony-toolchain:worker sh -lc '
               command -v mise && command -v mix && command -v elixir && command -v erl && command -v make && command -v gh &&
-              ! command -v node && ! command -v npm && ! command -v npx && command -v codex &&
+              ! command -v node && ! command -v npm && ! command -v npx && command -v codex && command -v codex-code-mode-host &&
               test "$(codex --version)" = "codex-cli ${CODEX_VERSION}" && codex app-server --help >/dev/null &&
               test "$(git config --system --get-all credential.https://github.com.helper)" = "!gh auth git-credential" &&
               test "$(git config --system --get-all url.https://github.com/.insteadOf)" = "git@github.com:" &&
@@ -190,7 +190,7 @@ jobs:
             --mount type=bind,source="$PWD",target=/source,readonly \
             symphony-toolchain:execution-worker sh -lc '
               command -v mise && command -v mix && command -v elixir && command -v erl && command -v make && command -v gh &&
-              ! command -v node && ! command -v npm && ! command -v npx && command -v codex &&
+              ! command -v node && ! command -v npm && ! command -v npx && command -v codex && command -v codex-code-mode-host &&
               test "$(codex --version)" = "codex-cli ${CODEX_VERSION}" && codex app-server --help >/dev/null &&
               test "$(git config --system --get-all credential.https://github.com.helper)" = "!gh auth git-credential" &&
               test "$(git config --system --get-all url.https://github.com/.insteadOf)" = "git@github.com:" &&
@@ -419,13 +419,13 @@ jobs:
           set -euo pipefail
           docker run --rm --platform linux/amd64 --entrypoint sh --env "CODEX_VERSION=${CODEX_VERSION}" \
             "${WORKER_IMAGE}@${AMD64_DIGEST}" -lc '
-              test "$(id -u)" = 10002 && ! command -v node && ! command -v npm && ! command -v npx && command -v codex &&
+              test "$(id -u)" = 10002 && ! command -v node && ! command -v npm && ! command -v npx && command -v codex && command -v codex-code-mode-host &&
               test "$(codex --version)" = "codex-cli ${CODEX_VERSION}" && codex app-server --help >/dev/null &&
               mise --version && mix --version
             '
           docker run --rm --platform linux/arm64 --entrypoint sh --env "CODEX_VERSION=${CODEX_VERSION}" \
             "${WORKER_IMAGE}@${ARM64_DIGEST}" -lc '
-              test "$(id -u)" = 10002 && ! command -v node && ! command -v npm && ! command -v npx && command -v codex &&
+              test "$(id -u)" = 10002 && ! command -v node && ! command -v npm && ! command -v npx && command -v codex && command -v codex-code-mode-host &&
               test "$(codex --version)" = "codex-cli ${CODEX_VERSION}" && codex app-server --help >/dev/null &&
               mise --version && mix --version
             '

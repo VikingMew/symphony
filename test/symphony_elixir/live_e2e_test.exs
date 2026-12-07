@@ -720,7 +720,7 @@ defmodule SymphonyElixir.LiveE2ETest do
     codex_build_args =
       @root_dockerfile
       |> File.read!()
-      |> then(&Regex.scan(~r/^ARG (CODEX_(?:VERSION|AMD64_SHA256|ARM64_SHA256))=(\S+)$/m, &1))
+      |> then(&Regex.scan(~r/^ARG (CODEX_(?:VERSION|(?:CODE_MODE_)?(?:AMD64|ARM64)_SHA256))=(\S+)$/m, &1))
       |> Map.new(fn [_, name, value] -> {name, value} end)
 
     [
@@ -729,6 +729,8 @@ defmodule SymphonyElixir.LiveE2ETest do
       {"SYMPHONY_LIVE_CODEX_VERSION", Map.fetch!(codex_build_args, "CODEX_VERSION")},
       {"SYMPHONY_LIVE_CODEX_AMD64_SHA256", Map.fetch!(codex_build_args, "CODEX_AMD64_SHA256")},
       {"SYMPHONY_LIVE_CODEX_ARM64_SHA256", Map.fetch!(codex_build_args, "CODEX_ARM64_SHA256")},
+      {"SYMPHONY_LIVE_CODEX_CODE_MODE_AMD64_SHA256", Map.fetch!(codex_build_args, "CODEX_CODE_MODE_AMD64_SHA256")},
+      {"SYMPHONY_LIVE_CODEX_CODE_MODE_ARM64_SHA256", Map.fetch!(codex_build_args, "CODEX_CODE_MODE_ARM64_SHA256")},
       {"SYMPHONY_LIVE_DOCKER_WORKER_1_PORT", Integer.to_string(Enum.at(worker_ports, 0))},
       {"SYMPHONY_LIVE_DOCKER_WORKER_2_PORT", Integer.to_string(Enum.at(worker_ports, 1))}
     ]
