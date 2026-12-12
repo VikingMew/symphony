@@ -60,6 +60,7 @@ defmodule SymphonyElixir.MergeConflictReconcilerTest do
           [],
           [%{@handoff | run_id: nil}, @handoff],
           [put_in(@handoff.payload["repository"], "other/app")],
+          [put_in(@handoff.payload["base"], "release")],
           [put_in(@handoff.payload["base"], nil)]
         ] do
       FakePersistence.put_events(events)
@@ -105,6 +106,27 @@ defmodule SymphonyElixir.MergeConflictReconcilerTest do
     FakePersistence.put_issues([%{@record | blocking_decision: decision}])
     assert :stale = poll_conflict()
     assert_unchanged(decision)
+  end
+
+  test "failed event write leaves Linear untouched and the next transition has recovery evidence" do
+    FakePersistence.fail_next_event(:repo_unavailable)
+    assert {:error, :repo_unavailable} = poll_conflict()
+    assert_unchanged()
+
+    assert :requeued =
+             poll_conflict(
+               update_state: fn "issue-17", "Ready" ->
+                 ready = %{@issue | state: "Ready"}
+                 assert {:ok, recovery} = MergeConflictReconciler.recovery(FakePersistence, ready, @project)
+
+                 assert Map.take(recovery, ~w(url head base handoff_run_id)) ==
+                          %{"url" => @pr.url, "head" => "feature", "base" => "main", "handoff_run_id" => "run-handoff"}
+
+                 :ok
+               end
+             )
+
+    assert [%{payload: %{"count" => 1}}] = FakePersistence.list_events(event_type: @event)
   end
 
   test "failed Linear update leaves the budget available" do

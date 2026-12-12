@@ -20,16 +20,16 @@ defmodule SymphonyElixir.MergeConflictReconciler do
     persistence = PersistenceProvider.module()
     update = Keyword.get(opts, :update_state, &Tracker.update_issue_state/2)
 
-    with {:ok, handoff} <- eligible(persistence, issue, project),
+    with {:ok, handoff, count} <- eligible(persistence, issue, project),
          :ok <- confirm_conflict(issue, project, handoff, opts),
          {:ok, fresh} <- fetch_ready_issue(issue, opts),
          :ok <- confirm_conflict(fresh, project, handoff, opts),
-         {:ok, ^handoff} <- eligible(persistence, fresh, project),
-         :ok <- update.(issue.id, "Ready"),
-         {:ok, _event} <- record_requeue(persistence, issue, handoff) do
+         {:ok, ^handoff, ^count} <- eligible(persistence, fresh, project),
+         {:ok, event} <- record_requeue(persistence, issue, handoff, count + 1),
+         :ok <- transition_to_ready(persistence, issue, event, update) do
       :requeued
     else
-      {:ok, _changed} ->
+      {:ok, _changed, _count} ->
         :stale
 
       :stale ->
@@ -60,8 +60,8 @@ defmodule SymphonyElixir.MergeConflictReconciler do
          %{blocking_decision: nil} <- persistence.get_issue_by_identifier(issue.identifier),
          runs when is_list(runs) <- persistence.list_runs_for_issue(issue.identifier),
          false <- Enum.any?(runs, &(&1.status == "running")),
-         [] <- requeues(persistence, issue, handoff) do
-      {:ok, handoff}
+         events when length(events) < @requeue_limit <- requeues(persistence, issue, handoff) do
+      {:ok, handoff, length(events)}
     else
       {:error, _reason} = error -> error
       _ -> :stale
@@ -88,7 +88,7 @@ defmodule SymphonyElixir.MergeConflictReconciler do
 
   defp requeues(persistence, issue, handoff) do
     filters = [issue_identifier: issue.identifier, event_type: @requeued, payload: %{"url" => handoff["url"]}]
-    persistence.list_events([limit: 1] ++ filters)
+    persistence.list_events([limit: @requeue_limit] ++ filters)
   end
 
   defp confirm_conflict(issue, project, handoff, opts) do
@@ -114,12 +114,25 @@ defmodule SymphonyElixir.MergeConflictReconciler do
     end
   end
 
-  defp record_requeue(persistence, issue, handoff) do
+  defp transition_to_ready(persistence, issue, event, update) do
+    case update.(issue.id, "Ready") do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        case persistence.cancel_conflict_requeue(event) do
+          {:ok, _} -> {:error, reason}
+          {:error, failure} -> {:error, {:requeue_cancellation_failed, reason, failure}}
+        end
+    end
+  end
+
+  defp record_requeue(persistence, issue, handoff, count) do
     persistence.record_event(%{
       run_id: handoff["handoff_run_id"],
       issue_identifier: issue.identifier,
       event_type: @requeued,
-      payload: Map.merge(handoff, %{"issue_id" => issue.id, "count" => @requeue_limit})
+      payload: Map.merge(handoff, %{"issue_id" => issue.id, "count" => count})
     })
   end
 

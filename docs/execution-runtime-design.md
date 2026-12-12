@@ -435,7 +435,9 @@ delivery-time `Ready to Merge` read. Persisted issue state is never a producer s
 
 The control plane checks [conflicts](spec-orchestration.md#821-ready-to-merge-merge-conflict-reconciliation)
 during polling, including worker mode. Each successful requeue consumes the single issue/PR
-allowance. The requeue event binds a Ready claim to the latest completed handoff run. A new
+allowance. Recovery targets only the project's configured default branch. The reconciler
+commits the requeue event before requesting Ready so an immediate claim can read the handoff
+run. A Linear error triggers deletion of that event to release the allowance. A new
 handoff supersedes that binding but retains the PR count. Recovery failures with semantic,
 gate or handoff evidence use the immediate blocked terminal path.
 

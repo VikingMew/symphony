@@ -256,7 +256,7 @@ pre-transition intents per poll to close the successful-Linear-write/enqueue cra
 dispatch route and no coding-agent worker is started for them.
 
 The reconciler MUST match the latest completed `implementation_handoff` phase for the issue,
-including its non-empty run id, URL, repository, configured base and Linear branchName. It
+including its non-empty run id, URL, repository, project.default_branch as base and Linear branchName. It
 checks the open PR twice, refreshing the same Linear issue between queries. Both queries MUST
 report a definitive conflict on that identity. Before transition it rechecks the handoff run,
 absence of running work and unresolved blocking decisions, and the unused issue/PR budget.
@@ -264,9 +264,11 @@ Missing or changed evidence, a state other than `Ready to Merge`, exhausted budg
 behind, CI and unavailable GitHub responses leave state, decisions and count unchanged.
 Tracker and persistence failures return explicit errors.
 
-After a successful Linear transition to `Ready`, record one `issue.merge_conflict_requeued`
-event with the PR identity, handoff run id and cumulative count 1. No blocking decision is
-created. Repeated polling and subsequent handoffs on that URL cannot restore the budget.
+Before requesting `Ready`, persist `issue.merge_conflict_requeued` with the PR identity,
+handoff run id and the prior event count for this issue and PR URL plus one (limit one).
+A failed insert prevents the Linear request. If Linear returns an error, remove that exact
+event to restore the allowance. Report both failures if removal also fails.
+No blocking decision is created. Repeated polling and subsequent handoffs on that URL cannot restore the budget.
 Only the ordinary `Ready -> In Progress` claim starts recovery.
 
 This path is separate from the post-handoff review job. It does not run review, approve, merge,

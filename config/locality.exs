@@ -274,7 +274,7 @@
       owner: "Symphony maintainers",
       split: "Replace the compile-time section with cohesive helper modules after behavior-locking extraction.",
       path: "test/support/fake_persistence_sections/fake_persistence_2.exs",
-      lines: 700,
+      lines: 714,
       identifier: "__using__/1@6"
     },
     %{

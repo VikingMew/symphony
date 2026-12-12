@@ -54,7 +54,8 @@ The configurable workflow is the seven states in the two loops plus their shared
 are human-review states and are never ordinarily dispatched. A successful implementation handoff
 enqueues one separate durable, read-only review job for the backend-resolved immutable PR head.
 When two GitHub checks confirm a conflict on the same handed-off open PR, Symphony can return
-the issue to `Ready` once per PR. The next worker starts Codex on the original task head with
+the issue to `Ready` once per PR targeting the project's configured default branch. Symphony
+saves recovery evidence first. The next worker starts Codex on the original task head with
 local conflict paths. Codex rebases onto the configured base and redelivers the same PR for
 human review. Uncertain results leave the issue waiting. Ambiguous resolutions, failed gates
 and failed recovery handoffs move it to `Blocked`. Symphony persists

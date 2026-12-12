@@ -327,6 +327,11 @@ defmodule SymphonyElixir.Persistence do
     end
   end
 
+  @spec cancel_conflict_requeue(EventRecord.t()) :: {:ok, EventRecord.t()} | {:error, term()}
+  def cancel_conflict_requeue(%EventRecord{event_type: "issue.merge_conflict_requeued"} = event) do
+    if repo_available?(), do: Repo.delete(event), else: {:error, :repo_unavailable}
+  end
+
   @spec record_workspace(map()) :: {:ok, WorkspaceRecord.t()} | {:error, term()}
   def record_workspace(attrs) do
     if repo_available?() do

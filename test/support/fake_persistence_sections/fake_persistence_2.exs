@@ -33,9 +33,23 @@ defmodule SymphonyElixir.TestSupport.FakePersistence.Sections.FakePersistence2 d
 
       def worker_event_transaction(fun), do: fun.()
 
+      def cancel_conflict_requeue(event) do
+        Agent.update(@name, &update_in(&1.events, fn events -> List.delete(events, event) end))
+        {:ok, event}
+      end
+
+      def fail_next_event(reason), do: Agent.update(@name, &Map.put(&1, :next_event_error, reason))
+
       def record_event(attrs) when is_map(attrs) do
         ensure_started()
 
+        case Agent.get_and_update(@name, &Map.pop(&1, :next_event_error)) do
+          nil -> store_event(attrs)
+          reason -> {:error, reason}
+        end
+      end
+
+      defp store_event(attrs) do
         event =
           attrs
           |> Map.put_new(:id, "event-#{System.unique_integer([:positive])}")
