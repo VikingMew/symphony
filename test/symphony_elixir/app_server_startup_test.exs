@@ -121,7 +121,7 @@ defmodule SymphonyElixir.AppServerStartupTest do
                      get_in(payload, ["params", "cwd"]) == canonical_workspace &&
                      get_in(payload, ["params", "approvalPolicy"]) == "never" &&
                      get_in(payload, ["params", "sandboxPolicy"]) == expected_turn_sandbox_policy &&
-                     get_in(payload, ["params", "model"]) == "gpt-6.2-astra" &&
+                     get_in(payload, ["params", "model"]) == "gpt-6.3-astra" &&
                      get_in(payload, ["params", "effort"]) == "medium"
                  end)
                else

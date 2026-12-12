@@ -99,11 +99,11 @@ defmodule SymphonyElixir.Config.SchemaTest do
 
   test "codex model and reasoning effort use catalog-backed product defaults" do
     assert {:ok, settings} = Schema.parse(%{})
-    assert settings.codex.model == "gpt-6.2-astra"
+    assert settings.codex.model == "gpt-6.3-astra"
     assert settings.codex.reasoning_effort == "medium"
 
     external = Schema.to_external_config(settings)
-    assert external["codex"]["model"] == "gpt-6.2-astra"
+    assert external["codex"]["model"] == "gpt-6.3-astra"
     assert external["codex"]["reasoning_effort"] == "medium"
 
     assert {:ok, settings} =
@@ -143,10 +143,10 @@ defmodule SymphonyElixir.Config.SchemaTest do
                }
              })
 
-    assert settings.codex.model == "gpt-6.2-astra"
+    assert settings.codex.model == "gpt-6.3-astra"
     assert settings.codex.reasoning_effort == "medium"
     external = Schema.to_external_config(settings)
-    assert external["codex"]["model"] == "gpt-6.2-astra"
+    assert external["codex"]["model"] == "gpt-6.3-astra"
     assert external["codex"]["reasoning_effort"] == "medium"
   end
 

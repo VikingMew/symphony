@@ -4,17 +4,15 @@ defmodule SymphonyElixir.Codex.ModelCatalog do
 
   Snapshot evidence:
 
-  - `codex --version`: `codex-cli 0.174.0`
-  - `codex app-server generate-json-schema --out tmp/codex-schema-sym-195-20261206`
+  - `codex --version`: `codex-cli 0.177.3`
+  - `codex app-server generate-json-schema --out tmp/codex-schema-sym-201-20261212`
     shows `TurnStartParams.model` as nullable string, `TurnStartParams.effort`
     as nullable `ReasoningEffort`, and `model/list` returning
     `ModelListResponse` with the consumed row fields compatible.
   - An initialized `codex app-server` `model/list` request with
     `%{"includeHidden" => false, "limit" => 100}` returned the rows captured
-    below on 2026-12-06.
-  - The same initialized app-server accepted Symphony's `thread/start` and
-    `turn/start` payloads for all 46 model and effort pairs below.
-  - Symphony selects `gpt-6.2-astra` with `medium` effort by default. This
+    below on 2026-12-12.
+  - Symphony selects `gpt-6.3-astra` with `medium` effort by default. This
     product default is separate from the raw `model/list` default effort stored
     on each row.
   """
@@ -35,14 +33,14 @@ defmodule SymphonyElixir.Codex.ModelCatalog do
   @type option :: {String.t(), String.t()}
 
   @snapshot %{
-    codex_version: "codex-cli 0.174.0",
-    generated_schema_command: "codex app-server generate-json-schema --out tmp/codex-schema-sym-195-20261206",
+    codex_version: "codex-cli 0.177.3",
+    generated_schema_command: "codex app-server generate-json-schema --out tmp/codex-schema-sym-201-20261212",
     model_list_request: %{"includeHidden" => false, "limit" => 100},
-    accepted_turn_count: 46,
-    captured_at: "2026-12-06"
+    model_effort_pair_count: 53,
+    captured_at: "2026-12-12"
   }
 
-  @default_model "gpt-6.2-astra"
+  @default_model "gpt-6.3-astra"
   @default_reasoning_effort "medium"
 
   @effort_descriptions %{
@@ -51,10 +49,18 @@ defmodule SymphonyElixir.Codex.ModelCatalog do
     "high" => "Greater reasoning depth for complex problems",
     "xhigh" => "Extra high reasoning depth for complex problems",
     "max" => "Maximum reasoning depth for the hardest problems",
-    "ultra" => "Maximum reasoning with automatic task delegation"
+    "ultra" => "Maximum reasoning with automatic task delegation",
+    "persistent" => "Keep working on long-running tasks"
   }
 
   @models [
+    %{
+      id: "gpt-6.3-astra",
+      model: "gpt-6.3-astra",
+      display_name: "GPT-6.3-Astra",
+      default_reasoning_effort: "medium",
+      supported_reasoning_efforts: ~w(low medium high xhigh max ultra persistent)
+    },
     %{
       id: "gpt-6.2-sol",
       model: "gpt-6.2-sol",

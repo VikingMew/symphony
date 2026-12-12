@@ -62,10 +62,10 @@ only machine-specific worker binds, currently the host `auth.json` bind. It does
 build, profile, service identity, execution mode, network, pull policy, or release-shape values.
 
 Every Codex-capable image copies `/usr/local/bin/codex` and `/usr/local/bin/codex-code-mode-host` from the shared
-standalone-binary stage. That stage pins Codex `0.174.0`, maps `amd64` to `x86_64-unknown-linux-musl` with SHA-256
-`f724403204e9c42ce4d4f7d4a3de15b1d7aadb267cd0dd86e1f8d6e6da54aca1`, maps `arm64` to
+standalone-binary stage. That stage pins Codex `0.177.3`, maps `amd64` to `x86_64-unknown-linux-musl` with SHA-256
+`bd983f2a0525cef736287e86eccc741b51867252eea891ecc2967ad6c83e191a`, maps `arm64` to
 `aarch64-unknown-linux-musl` with SHA-256
-`0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f`, and verifies the selected
+`88db59695c8cf9637ae9ac9978e037d969d11c1d862f7e26847af44803746080`, and verifies the selected
 official release archive before extraction. The Codex packaging adds no Node.js, npm, npx,
 `node_modules`, or JavaScript wrapper. The published worker-mode Panel selects the Codex-free stage.
 CI owns runtime smoke for both architectures; implementation validation remains static and never
@@ -74,9 +74,9 @@ invokes a container engine.
 The bundled `codex-code-mode-host` enables dynamic/code-mode tools, including Linear tools.
 It uses `codex-code-mode-host-${codex_target}.tar.gz` from the same
 `rust-v${CODEX_VERSION}` release: `x86_64-unknown-linux-musl` uses
-`CODEX_CODE_MODE_AMD64_SHA256=9cdd310f36f72e7cab61856a9e21820512235bd41923eab1f86cf73623d11e74`,
+`CODEX_CODE_MODE_AMD64_SHA256=f3a06d6cbb093796a7bb05e4fd5bf49830f4f4f7c1ad1370bf3d6a19132512ce`,
 and `aarch64-unknown-linux-musl` uses
-`CODEX_CODE_MODE_ARM64_SHA256=3aa036ef5704bd69b6a879a2cd660269fb34419423773fbbe0fe491b25198`.
+`CODEX_CODE_MODE_ARM64_SHA256=2e90adae0a2d48c4527bb0d66a6cd7cf7d9597ec6c84141777370033cd014dbe`.
 The archive is checksum-verified before extraction and installed with mode 755 at
 `/usr/local/bin/codex-code-mode-host`. CI smoke asserts `command -v codex-code-mode-host`
 for every Codex-capable image while retaining the Node.js/npm/npx absence checks.

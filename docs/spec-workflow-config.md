@@ -296,8 +296,8 @@ fields locally if they want stricter startup checks.
 
 `codex.model` and `codex.reasoning_effort` are Symphony-owned workflow selectors backed by one
 code-owned Codex catalog snapshot. The app-server protocol field shape comes from
-`codex-cli 0.174.0` generated schema evidence captured with
-`codex app-server generate-json-schema --out tmp/codex-schema-sym-195-20261206`:
+`codex-cli 0.177.3` generated schema evidence captured with
+`codex app-server generate-json-schema --out tmp/codex-schema-sym-201-20261212`:
 
 - `TurnStartParams.model` is nullable string and overrides the model for the current and
   subsequent turns.
@@ -307,17 +307,16 @@ code-owned Codex catalog snapshot. The app-server protocol field shape comes fro
 - `model/list` returns `ModelListResponse`; each row exposes `id`, `model`, `displayName`,
   `defaultReasoningEffort`, and `supportedReasoningEfforts`.
 
-The generated `0.174.0` schema keeps every consumed field above compatible with Symphony's
-existing payload. A live `initialize` -> `initialized` -> `thread/start` -> `turn/start` check
-accepted all 46 model and effort pairs retained below; no protocol adaptation was required.
+The generated `0.177.3` schema keeps every consumed field above compatible with Symphony's
+existing payload. The visible catalog lists 53 model and effort pairs.
 
 The selector values come from `SymphonyElixir.Codex.ModelCatalog`, captured from the same target
 Codex version by an initialized `codex app-server` `model/list` request with
 `includeHidden=false` and `limit=100`. The snapshot rows are:
 
 `ModelCatalog.default_model/0` and `default_reasoning_effort/0` define Symphony's product default
-as `gpt-6.2-astra` with `medium` effort. This product policy is separate from the raw
-`defaultReasoningEffort=low` returned for the `gpt-6.2-astra` row by `model/list`.
+as `gpt-6.3-astra` with `medium` effort. This product policy is separate from the raw
+`defaultReasoningEffort=medium` returned for the `gpt-6.3-astra` row by `model/list`.
 
 `Dockerfile:4` `ARG CODEX_VERSION` is the sole definition point for changing the Codex CLI
 version. The shared standalone-binary stage maps `amd64` to `x86_64-unknown-linux-musl` and
@@ -331,6 +330,7 @@ and schema-generation command in the evidence above. Follow the Codex version-bu
 
 | model | label | Codex-reported default effort | supported efforts |
 | --- | --- | --- | --- |
+| `gpt-6.3-astra` | GPT-6.3-Astra | `medium` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, `persistent` |
 | `gpt-6.2-sol` | GPT-6.2-Sol | `low` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
 | `gpt-6.2-astra` | GPT-6.2-Astra | `low` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
 | `gpt-6.1-terra` | GPT-6.1 Terra | `low` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
@@ -343,7 +343,7 @@ and schema-generation command in the evidence above. Follow the Codex version-bu
 Validation rules:
 
 - Omitted or blank `model` and `reasoning_effort` values resolve to Symphony's catalog-backed
-  product defaults, `gpt-6.2-astra` and `medium`; they MUST NOT send empty string overrides.
+  product defaults, `gpt-6.3-astra` and `medium`; they MUST NOT send empty string overrides.
 - Explicit `model` MUST exist in the catalog snapshot.
 - Explicit `reasoning_effort` without explicit `model` MUST exist in the union of catalog efforts.
 - Explicit `model` plus `reasoning_effort` MUST use an effort supported by that model row.
