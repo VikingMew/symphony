@@ -42,6 +42,7 @@ other documents link instead of restating.
 | --- | --- | --- |
 | [worker-panel-decoupling-design.md](worker-panel-decoupling-design.md) | Panel / worker execution boundary. | landed |
 | [execution-runtime-design.md](execution-runtime-design.md) | Single trusted external worker runtime, in-lease validation, and handoff. | landed |
+| [antigravity-cli-integration-design.md](antigravity-cli-integration-design.md) | Optional Antigravity CLI backend feasibility and single-issue experiment | proposed |
 | [host-side-probe-design.md](host-side-probe-design.md) | Proposed host-side execution probe, deterministic routing, identity, and implementation roadmap. | proposed |
 | [workspace-source-layout-design.md](workspace-source-layout-design.md) | Workspace source layout. | landed |
 | [codex-linear-interaction-design.md](codex-linear-interaction-design.md) | Codex/Linear interaction behavior. | landed |
