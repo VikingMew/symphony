@@ -127,7 +127,7 @@
       owner: "Symphony maintainers",
       split: "Replace the compile-time section with cohesive helper modules after behavior-locking extraction.",
       path: "lib/symphony_elixir/orchestrator/sections/reconciliation.ex",
-      lines: 851,
+      lines: 835,
       identifier: "__using__/1@6"
     },
     %{
@@ -150,13 +150,6 @@
       path: "lib/symphony_elixir/worker/assignment_manager/sections/assignment.ex",
       lines: 937,
       identifier: "__using__/1@6"
-    },
-    %{
-      owner: "Symphony maintainers",
-      split: "Extract named helpers or view components at the existing control-flow boundaries.",
-      path: "lib/symphony_elixir/worker/executor.ex",
-      lines: 72,
-      identifier: "run_codex/5@108"
     },
     %{
       owner: "Symphony maintainers",

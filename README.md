@@ -53,10 +53,11 @@ The configurable workflow is the seven states in the two loops plus their shared
 `In Progress` are agent-work states. `Needs Refinement Review`, `Ready to Merge`, and `Blocked`
 are human-review states and are never ordinarily dispatched. A successful implementation handoff
 enqueues one separate durable, read-only review job for the backend-resolved immutable PR head.
-During normal
-control-plane reconciliation, Symphony checks the exact open PR handed off for `Ready to Merge`
-issues. A definitive GitHub merge conflict moves the issue to persistent `Blocked`; unknown,
-behind, CI, review, and transient API states leave it waiting. Symphony persists
+When two GitHub checks confirm a conflict on the same handed-off open PR, Symphony can return
+the issue to `Ready` once per PR. The next worker starts Codex on the original task head with
+local conflict paths. Codex rebases onto the configured base and redelivers the same PR for
+human review. Uncertain results leave the issue waiting. Ambiguous resolutions, failed gates
+and failed recovery handoffs move it to `Blocked`. Symphony persists
 a blocking decision before commenting and moving an issue to `Blocked`, so failed Linear writes or
 a service restart cannot dispatch another Codex run. Implementation completion is
 explicit: after Codex validates, commits, and pushes the exact Linear branch, Symphony finds or

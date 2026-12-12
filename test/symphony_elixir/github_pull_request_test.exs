@@ -151,6 +151,34 @@ defmodule SymphonyElixir.GitHub.PullRequestTest do
     refute_received {:gh, ["pr", "create" | _rest]}
   end
 
+  test "recovery reuses only the original PR and leaves missing or changed targets untouched" do
+    url = "https://github.com/acme/app/pull/12"
+
+    for {pulls, expected} <- [
+          {[], :changed},
+          {[gh_pull_request("OPEN")], :same},
+          {[gh_pull_request("CLOSED")], :changed},
+          {[Map.put(gh_pull_request("OPEN"), "url", url <> "3")], :changed}
+        ] do
+      runner = fn _executable, args, _timeout ->
+        case args do
+          ["auth", "status"] -> {"authenticated", 0}
+          ["repo", "view" | _] -> {Jason.encode!(%{"nameWithOwner" => "acme/app"}), 0}
+          ["api", "--method", "GET", _] -> {"{}", 0}
+          ["pr", "list" | _] -> {Jason.encode!(pulls), 0}
+        end
+      end
+
+      opts = [recovery_url: url, gh_executable: "gh", token: nil, command_runner: runner]
+      result = PullRequest.ensure_open(issue(), project(), opts)
+
+      case expected do
+        :same -> assert {:ok, %{url: ^url}} = result
+        :changed -> assert result == {:error, {:pull_request_conflict, :recovery_target_changed, url}}
+      end
+    end
+  end
+
   test "reports only definitive gh merge conflicts for the exact open pull request" do
     runner = fn _executable, args, _timeout_ms ->
       case args do

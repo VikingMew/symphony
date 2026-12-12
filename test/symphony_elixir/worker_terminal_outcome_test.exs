@@ -67,6 +67,28 @@ defmodule SymphonyElixir.WorkerTerminalOutcomeTest do
     :ok
   end
 
+  for {reason, validation} <- [{"semantic_conflict", "pending"}, {"non_zero", "failed"}, {"handoff_failed", "passed"}] do
+    test "conflict recovery #{reason} persists a decision and transitions Linear to Blocked immediately" do
+      {orchestrator, pid} = start_orchestrator(max_failure_retries: 3)
+      issue_id = "issue-recovery"
+      identifier = "SYM-RECOVERY"
+      put_persisted_issue(issue_id, identifier)
+      put_running(pid, issue_id, identifier, run_id: "recovery-run")
+      summary = %{"reason" => unquote(reason), "validation_status" => unquote(validation), "outcome" => "blocked"}
+      failure = RunFailure.from_worker_summary("task.failed", summary)
+      Orchestrator.worker_task_finished(issue_id, {:blocked, failure}, orchestrator)
+      state = :sys.get_state(pid)
+      assert state.retry_attempts == %{}
+      assert state.blocked[issue_id].state == "Blocked"
+      decision = FakePersistence.get_issue_by_identifier(identifier).blocking_decision
+      assert decision["evidence"]["reason"] == unquote(reason)
+      assert decision["run_id"] == "recovery-run"
+      assert decision["transition_status"] == "completed"
+      assert_receive {:linear_state_lookup, ^issue_id, "Blocked"}
+      assert_receive {:linear_state_update, ^issue_id, "state-blocked"}
+    end
+  end
+
   test "exhausted worker failures deliver blocker with the running issue project context" do
     {orchestrator, pid} = start_orchestrator(max_failure_retries: 1)
     {project_a, _project_b} = setup_multi_project_without_default()

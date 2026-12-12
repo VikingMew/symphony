@@ -120,6 +120,9 @@ Orchestrator behavior on tracker errors:
   issue in `Ready to Merge`. Findings first persist a typed review blocking decision, then
   idempotently comment and request `Ready to Merge -> Blocked`. Existing blocker evidence is never
   overwritten; the review job records the delivery conflict for operator resolution.
+- The control plane may return a confirmed conflicting PR to `Ready` under
+  [orchestration §8.2.1](spec-orchestration.md#821-ready-to-merge-merge-conflict-reconciliation).
+  The implementation agent has no new Linear transition authority.
 - Human change requests move `Ready to Merge -> In Progress`; Codex updates the same branch/PR and
   submits `handoff` again after validation and `create_pull_request` reuse.
 - Human recovery may move a review-blocked issue `Blocked -> In Progress` so the same PR receives a

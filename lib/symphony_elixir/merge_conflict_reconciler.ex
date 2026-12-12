@@ -1,192 +1,148 @@
 defmodule SymphonyElixir.MergeConflictReconciler do
-  @moduledoc """
-  Reconciles exact Ready-to-Merge pull request handoffs in the control plane.
-  """
+  @moduledoc "Requeues a confirmed conflict once per issue and handed-off PR."
 
   require Logger
 
-  alias SymphonyElixir.{BlockingDecision, PersistenceProvider, Tracker}
   alias SymphonyElixir.GitHub.PullRequest
   alias SymphonyElixir.Linear.Issue
+  alias SymphonyElixir.{PersistenceProvider, Tracker}
 
   @ready_to_merge "Ready to Merge"
+  @requeued "issue.merge_conflict_requeued"
+  @requeue_limit 1
+  @completed %{"phase" => "implementation_handoff", "status" => "completed"}
+  @identity ~w(url repository base head)
 
-  @type result :: :unchanged | :stale | {:blocked, map(), term()} | {:error, term()}
+  @type result :: :unchanged | :stale | :requeued | {:error, term()}
 
   @spec reconcile(Issue.t(), map(), keyword()) :: result()
-  def reconcile(%Issue{} = issue, project, opts \\ []) do
-    mergeability = Keyword.get(opts, :mergeability, &PullRequest.mergeability/3)
-    issue_state_fetcher = Keyword.get(opts, :issue_state_fetcher, &Tracker.fetch_issue_states_by_ids/1)
-    delivery = Keyword.get(opts, :delivery, &BlockingDecision.deliver/2)
+  def reconcile(issue, project, opts \\ []) do
+    persistence = PersistenceProvider.module()
+    update = Keyword.get(opts, :update_state, &Tracker.update_issue_state/2)
 
-    with {:ok, %{} = handoff} <- handoff_evidence(issue.identifier),
-         {:ok, pull_request} <- mergeability.(issue, project, github_opts(opts)),
-         :ok <- exact_handoff?(pull_request, handoff),
-         true <- conflicting?(pull_request),
-         {:ok, fresh_issue} <- ready_issue(issue.id, issue_state_fetcher),
-         {:ok, fresh_pull_request} <- mergeability.(fresh_issue, project, github_opts(opts)),
-         :ok <- same_pull_request?(pull_request, fresh_pull_request),
-         true <- conflicting?(fresh_pull_request),
-         {:ok, decision} <- persist_decision(fresh_issue, fresh_pull_request, handoff),
-         :ok <- persist_conflict_event(fresh_issue, fresh_pull_request, handoff),
-         delivery_result <- delivery.(fresh_issue.id, fresh_issue.identifier) do
-      Logger.warning(
-        "GitHub merge conflict blocked issue issue_id=#{fresh_issue.id} " <>
-          "issue_identifier=#{fresh_issue.identifier} pr_url=#{fresh_pull_request.url} " <>
-          "run_id=#{handoff.run_id} raw_status=#{fresh_pull_request.raw_status}"
-      )
-
-      {:blocked, decision, delivery_result}
+    with {:ok, handoff} <- eligible(persistence, issue, project),
+         :ok <- confirm_conflict(issue, project, handoff, opts),
+         {:ok, fresh} <- fetch_ready_issue(issue, opts),
+         :ok <- confirm_conflict(fresh, project, handoff, opts),
+         {:ok, ^handoff} <- eligible(persistence, fresh, project),
+         :ok <- update.(issue.id, "Ready"),
+         {:ok, _event} <- record_requeue(persistence, issue, handoff) do
+      :requeued
     else
-      false ->
-        :unchanged
-
-      {:ok, nil} ->
+      {:ok, _changed} ->
         :stale
 
       :stale ->
         :stale
 
+      :unchanged ->
+        :unchanged
+
       {:error, reason} ->
-        Logger.error(
-          "GitHub mergeability reconciliation failed issue_id=#{issue.id} " <>
-            "issue_identifier=#{issue.identifier} reason=#{inspect(reason)}"
+        Logger.error("Merge conflict reconciliation failed",
+          event: "issue.merge_conflict_reconciliation_failed",
+          operation: "reconcile",
+          location: "SymphonyElixir.MergeConflictReconciler.reconcile/3",
+          expected_shape: "current handoff and successful Ready transition with recorded event",
+          error_code: "merge_conflict_reconciliation_failed",
+          offending_value: reason,
+          retryable: true,
+          issue_id: issue.id,
+          issue_identifier: issue.identifier
         )
 
         {:error, reason}
     end
   end
 
-  defp handoff_evidence(identifier) do
-    persistence = PersistenceProvider.module()
-
-    case PersistenceProvider.read(fn ->
-           persistence.list_events(
-             issue_identifier: identifier,
-             event_type: "run.phase",
-             order: :desc,
-             limit: 100
-           )
-         end) do
-      events when is_list(events) -> {:ok, latest_completed_handoff(events)}
-      {:error, reason} -> {:error, {:handoff_evidence_read_failed, reason}}
+  defp eligible(persistence, %Issue{state: @ready_to_merge} = issue, project) do
+    with {:ok, handoff} <- latest_handoff_identity(persistence, issue, project),
+         %{blocking_decision: nil} <- persistence.get_issue_by_identifier(issue.identifier),
+         runs when is_list(runs) <- persistence.list_runs_for_issue(issue.identifier),
+         false <- Enum.any?(runs, &(&1.status == "running")),
+         [] <- requeues(persistence, issue, handoff) do
+      {:ok, handoff}
+    else
+      {:error, _reason} = error -> error
+      _ -> :stale
     end
   end
 
-  defp latest_completed_handoff(events) do
-    case Enum.find(events, fn event ->
-           value(event.payload, "phase") == "implementation_handoff" and
-             value(event.payload, "status") == "completed" and
-             is_binary(value(event.payload, "url")) and
-             is_binary(event.run_id) and event.run_id != ""
-         end) do
-      nil ->
-        nil
+  defp eligible(_persistence, _issue, _project), do: :stale
 
-      event ->
-        payload = event.payload
+  defp latest_handoff_identity(persistence, issue, project) do
+    filters = [issue_identifier: issue.identifier, event_type: "run.phase", payload: @completed, limit: 1]
 
-        %{
-          url: value(payload, "url"),
-          repository: value(payload, "repository"),
-          base: value(payload, "base"),
-          head: value(payload, "head"),
-          run_id: event.run_id
-        }
+    with [event] <- persistence.list_events(filters),
+         run when is_binary(run) and run != "" <- event.run_id,
+         {:ok, repository} <- PullRequest.project_repository(project),
+         %{"repository" => ^repository, "base" => base, "head" => head, "url" => url} = identity
+         when base == project.default_branch and head == issue.branch_name and is_binary(url) and url != "" <-
+           Map.take(event.payload, @identity) do
+      {:ok, Map.put(identity, "handoff_run_id", run)}
+    else
+      {:error, _reason} = error -> error
+      _ -> :stale
     end
   end
 
-  defp exact_handoff?(nil, _handoff), do: :ok
-  defp exact_handoff?(_pull_request, %{url: nil}), do: :ok
-
-  defp exact_handoff?(pull_request, handoff) do
-    if handoff.url == pull_request.url and
-         Enum.all?([:repository, :base, :head], fn field ->
-           is_nil(Map.get(handoff, field)) or Map.get(handoff, field) == Map.get(pull_request, field)
-         end), do: :ok, else: :stale
+  defp requeues(persistence, issue, handoff) do
+    filters = [issue_identifier: issue.identifier, event_type: @requeued, payload: %{"url" => handoff["url"]}]
+    persistence.list_events([limit: 1] ++ filters)
   end
 
-  defp conflicting?(%{conflicting: true}), do: true
-  defp conflicting?(_pull_request), do: false
+  defp confirm_conflict(issue, project, handoff, opts) do
+    lookup = Keyword.get(opts, :mergeability, &PullRequest.mergeability/3)
 
-  defp ready_issue(issue_id, issue_state_fetcher) do
-    case issue_state_fetcher.([issue_id]) do
-      {:ok, [%Issue{state: @ready_to_merge} = issue]} -> {:ok, issue}
+    case lookup.(issue, project, Keyword.get(opts, :github_opts, [])) do
+      {:ok, %{conflicting: true} = pr} ->
+        identity = %{"url" => pr.url, "repository" => pr.repository, "base" => pr.base, "head" => pr.head}
+        if identity == Map.take(handoff, @identity) and issue.branch_name == pr.head, do: :ok, else: :stale
+
+      _ ->
+        :unchanged
+    end
+  end
+
+  defp fetch_ready_issue(issue, opts) do
+    fetch = Keyword.get(opts, :issue_state_fetcher, &Tracker.fetch_issue_states_by_ids/1)
+
+    case fetch.([issue.id]) do
+      {:ok, [%Issue{state: @ready_to_merge} = fresh]} when fresh.id == issue.id and fresh.identifier == issue.identifier -> {:ok, fresh}
       {:ok, _issues} -> :stale
       {:error, reason} -> {:error, {:issue_state_revalidation_failed, reason}}
     end
   end
 
-  defp same_pull_request?(pull_request, fresh_pull_request)
-       when is_map(pull_request) and is_map(fresh_pull_request) do
-    fields = [:url, :repository, :base, :head]
-    if Enum.all?(fields, &(Map.fetch!(pull_request, &1) == Map.fetch!(fresh_pull_request, &1))), do: :ok, else: :stale
-  end
-
-  defp same_pull_request?(_pull_request, _fresh_pull_request), do: :stale
-
-  defp persist_decision(issue, pull_request, handoff) do
-    references = %{"pr_url" => pull_request.url, "handoff_run_id" => handoff.run_id}
-
-    evidence = "merge conflict (GitHub status: #{pull_request.raw_status})"
-
-    BlockingDecision.decide(
-      issue.identifier,
-      :merge_conflict,
-      evidence,
-      handoff.run_id,
-      issue.state,
-      references
-    )
-  end
-
-  defp github_opts(opts), do: Keyword.get(opts, :github_opts, [])
-
-  defp persist_conflict_event(issue, pull_request, handoff) do
-    persistence = PersistenceProvider.module()
-
-    attrs = %{
-      run_id: handoff.run_id,
+  defp record_requeue(persistence, issue, handoff) do
+    persistence.record_event(%{
+      run_id: handoff["handoff_run_id"],
       issue_identifier: issue.identifier,
-      event_type: "issue.merge_conflict_detected",
-      payload: %{
-        issue_id: issue.id,
-        pr_url: pull_request.url,
-        repository: pull_request.repository,
-        base: pull_request.base,
-        head: pull_request.head,
-        raw_status: pull_request.raw_status,
-        handoff_run_id: handoff.run_id
-      }
-    }
+      event_type: @requeued,
+      payload: Map.merge(handoff, %{"issue_id" => issue.id, "count" => @requeue_limit})
+    })
+  end
 
-    case PersistenceProvider.read(fn ->
-           persistence.list_events(
-             issue_identifier: issue.identifier,
-             event_type: "issue.merge_conflict_detected",
-             limit: 20
-           )
-         end) do
-      events when is_list(events) ->
-        if Enum.any?(events, &(value(&1.payload, "pr_url") == pull_request.url)) do
-          :ok
-        else
-          record_conflict_event(persistence, attrs)
-        end
+  @spec recovery(module(), Issue.t(), map()) :: {:ok, map() | nil} | {:error, term()}
+  def recovery(persistence, %Issue{state: "Ready"} = issue, project) do
+    with [event] <- persistence.list_events(issue_identifier: issue.identifier, event_type: @requeued, limit: 1),
+         {:ok, handoff} <- latest_handoff_identity(persistence, issue, project),
+         true <- event.run_id == handoff["handoff_run_id"] and Map.take(event.payload, @identity) == Map.take(handoff, @identity) do
+      instructions = """
+      Conflict recovery for #{handoff["url"]} on #{handoff["head"]}. This overrides ordinary pull and merge instructions.
+      Fetch origin and first rebase this branch onto the latest origin/#{handoff["base"]}. Resolve only unambiguous conflicts.
+      If intent is unclear leave the rebase in progress, record the paths and ambiguity in the workpad and stop without handoff.
+      Run required gates. Push the rebased original branch with an explicit lease against the fetched task SHA
+      (--force-with-lease=#{handoff["head"]}:$(git rev-parse origin/#{handoff["head"]})).
+      Reuse this PR through create_pull_request and submit handoff with its proof. Never merge the PR.
+      """
 
-      {:error, reason} ->
-        {:error, {:merge_conflict_event_read_failed, reason}}
+      {:ok, Map.put(handoff, "instructions", instructions)}
+    else
+      {:error, _reason} = error -> error
+      _ -> {:ok, nil}
     end
   end
 
-  defp record_conflict_event(persistence, attrs) do
-    case persistence.record_event(attrs) do
-      {:ok, _event} -> :ok
-      {:error, reason} -> {:error, {:merge_conflict_event_persist_failed, reason}}
-    end
-  end
-
-  defp value(map, key) when is_map(map) do
-    Map.get(map, key) || Map.get(map, :erlang.binary_to_existing_atom(key, :utf8))
-  end
+  def recovery(_persistence, _issue, _project), do: {:ok, nil}
 end

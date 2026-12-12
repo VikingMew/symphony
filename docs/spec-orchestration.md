@@ -171,10 +171,8 @@ candidate; the runner transitions it to `Refining` and refreshes the issue befor
 The started state `Refining` and the human-review states `Needs Refinement Review` and
 `Ready to Merge` are deliberately absent from `active_states`. Human review may explicitly return
 `Needs Refinement Review -> Refining` for another pass. The control plane MAY transition
-`Ready to Merge -> Blocked`
-without dispatch when the exact handed-off open GitHub PR reports a definitive merge conflict.
-Unknown mergeability, CI, behind, or API failure states MUST NOT block. A post-handoff review
-finding MAY block through its own typed decision without replacing merge-conflict evidence. In particular, no
+`Ready to Merge -> Ready` under §8.2.1. A post-handoff review finding MAY block through
+its own typed decision. In particular, no
 orchestrator path transitions `Ready to Merge`
 to `Done`; GitHub review plus Linear automation owns that transition.
 
@@ -257,23 +255,19 @@ pre-transition intents per poll to close the successful-Linear-write/enqueue cra
 `Ready to Merge` issues for this reconciliation path; those issues do not enter the ordinary
 dispatch route and no coding-agent worker is started for them.
 
-For each issue, the reconciler reads the latest completed `implementation_handoff` event with a
-non-empty owning run id for that
-issue identifier and uses the recorded PR URL plus any repository/base/head identity as the only
-handoff evidence eligible for blocking. It queries GitHub mergeability for the current issue and
-project. A missing handoff PR, a non-definitive mergeability result, unknown/behind/CI states, or a
-PR that does not exactly match the handoff identity leaves the issue `:unchanged` or `:stale`
-without a blocker. Tracker, GitHub, or persistence read failures return explicit `{:error, reason}`
-and remain retryable on a later tick.
+The reconciler MUST match the latest completed `implementation_handoff` phase for the issue,
+including its non-empty run id, URL, repository, configured base and Linear branchName. It
+checks the open PR twice, refreshing the same Linear issue between queries. Both queries MUST
+report a definitive conflict on that identity. Before transition it rechecks the handoff run,
+absence of running work and unresolved blocking decisions, and the unused issue/PR budget.
+Missing or changed evidence, a state other than `Ready to Merge`, exhausted budget, UNKNOWN,
+behind, CI and unavailable GitHub responses leave state, decisions and count unchanged.
+Tracker and persistence failures return explicit errors.
 
-Before persisting a blocker, the reconciler re-fetches the Linear issue state and re-queries
-mergeability. The blocker is valid only when the issue is still `Ready to Merge`, the fresh PR has
-the same URL/repository/base/head identity as the first lookup, and the fresh status is still a
-definitive conflict. If the issue state or PR identity changed, the result is `:stale`. If the PR is
-fresh and still conflicting, the reconciler persists a `:merge_conflict` blocking decision, records
-an idempotent `issue.merge_conflict_detected` event keyed by PR URL, and delivers the configured
-Linear comment/state transition. Event read or write failure is an explicit error, not a silent
-skip.
+After a successful Linear transition to `Ready`, record one `issue.merge_conflict_requeued`
+event with the PR identity, handoff run id and cumulative count 1. No blocking decision is
+created. Repeated polling and subsequent handoffs on that URL cannot restore the budget.
+Only the ordinary `Ready -> In Progress` claim starts recovery.
 
 This path is separate from the post-handoff review job. It does not run review, approve, merge,
 update PR branches, or move an issue to `Done`; human GitHub review/merge plus Linear automation
@@ -395,8 +389,7 @@ Backoff formula:
   After the initial failure plus `agent.max_failure_retries` automatic retries, the orchestrator
   persists a blocking decision and delivers the Linear comment and `Blocked` transition.
 - Every producer writes the same JSON representation with live `origin_state` and owning `run_id`.
-  Failure/no-progress use the current running entry; merge conflict uses the second
-  `Ready to Merge` read and scoped handoff; review findings use their review run and delivery-time
+  Failure/no-progress use the current running entry. Review findings use their review run and delivery-time
   state. The normalization migration adds `origin_state` from `issues.state` only when the JSON key
   is absent, preserves an existing scope on repeated execution, and retains both existing columns
   and all other decision content.

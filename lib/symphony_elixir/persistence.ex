@@ -384,6 +384,7 @@ defmodule SymphonyElixir.Persistence do
       EventRecord
       |> maybe_filter_event_issue(Keyword.get(opts, :issue_identifier))
       |> maybe_filter_event_run(Keyword.get(opts, :run_id))
+      |> filter_event_payload(opts[:payload])
       |> maybe_filter_event_type(Keyword.get(opts, :event_type))
       |> maybe_filter_event_project(Keyword.get(opts, :project_id))
       |> order_events(Keyword.get(opts, :order, :desc))
@@ -585,6 +586,9 @@ defmodule SymphonyElixir.Persistence do
   end
 
   defp maybe_filter_event_run(query, _run_id), do: query
+
+  defp filter_event_payload(query, nil), do: query
+  defp filter_event_payload(query, payload), do: where(query, [e], fragment("? @> ?", e.payload, type(^payload, :map)))
 
   defp maybe_filter_event_type(query, event_type)
        when is_binary(event_type) and event_type != "" do

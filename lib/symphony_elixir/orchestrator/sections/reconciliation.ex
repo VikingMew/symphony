@@ -136,11 +136,15 @@ defmodule SymphonyElixir.Orchestrator.Sections.Reconciliation do
       defp dispatch_workflows([workflow | _rest] = workflows, state) do
         Config.with_workflow_context(workflow, fn ->
           if RunAdmission.execution_mode() == "worker" do
-            state
+            Enum.reduce(workflows, state, &reconcile_worker_conflicts/2)
           else
             dispatch_workflows_centrally(state, workflows, AssignmentManager.routing_sessions())
           end
         end)
+      end
+
+      defp reconcile_worker_conflicts(workflow, state) do
+        Config.with_workflow_context(workflow, fn -> reconcile_ready_to_merge_issues(state, []) end)
       end
 
       defp dispatch_workflows_centrally(%State{} = state, workflows, routing_sessions) do
@@ -251,31 +255,11 @@ defmodule SymphonyElixir.Orchestrator.Sections.Reconciliation do
       end
 
       defp reconcile_ready_to_merge_issue(state, issue) do
-        case MergeConflictReconciler.reconcile(issue, Config.settings!().project) do
-          {:blocked, decision, delivery} ->
-            blocked_entry = %{
-              issue_id: issue.id,
-              identifier: issue.identifier,
-              state: if(delivery_transition_completed?(delivery), do: "Blocked", else: issue.state),
-              run_id: decision["run_id"],
-              blocked_at: decision["decided_at"],
-              reason: decision["reason"],
-              detail: decision["evidence"],
-              worker_host: nil,
-              workspace_path: nil,
-              session_id: nil,
-              blocking_decision: blocking_decision_projection(decision),
-              session_history: [],
-              session_history_total_count: 0
-            }
-
-            state
-            |> Map.update!(:blocked, &Map.put(&1, issue.id, blocked_entry))
-            |> Map.update!(:claimed, &MapSet.put(&1, issue.id))
-
-          _result ->
-            state
+        unless Map.has_key?(state.running, issue.id) do
+          MergeConflictReconciler.reconcile(issue, Config.settings!().project)
         end
+
+        state
       end
 
       defp workflow_slots_available?(%State{} = state, _workflow), do: available_slots(state) > 0
