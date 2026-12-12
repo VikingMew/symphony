@@ -14,7 +14,7 @@ defmodule SymphonyElixir.Codex.DynamicToolCommentTest do
         cond do
           query =~ "SymphonyLinearTaskComments" ->
             assert variables == %{"id" => "issue-1", "after" => nil}
-            comments_response([%{"id" => "workpad"}])
+            comments_response([%{"id" => "workpad", "body" => "## Codex Workpad"}])
 
           query =~ "commentUpdate" ->
             assert variables == %{"id" => "workpad", "body" => "private workpad\n\nResult:\n```json\n{\n  \"completed\": \"yes\"\n}\n```\n\nReferences:\n```json\n{\n  \"commit\": \"abc\"\n}\n```"}
@@ -41,7 +41,8 @@ defmodule SymphonyElixir.Codex.DynamicToolCommentTest do
 
           query =~ "SymphonyLinearTaskComments" ->
             assert variables == %{"id" => "issue-1", "after" => "next"}
-            comments_response([%{"id" => "older"}])
+            assert query =~ "nodes { id body }"
+            comments_response([%{"id" => "older", "body" => "\n\n## Codex Workpad\nProgress"}])
 
           query =~ "commentUpdate" ->
             {:ok, %{"data" => %{"commentUpdate" => %{"success" => true, "comment" => %{"id" => "older"}}}}}
@@ -52,6 +53,21 @@ defmodule SymphonyElixir.Codex.DynamicToolCommentTest do
       end)
 
     assert response["success"] == true
+  end
+
+  test "only the stored first non-empty line can authorize a workpad update" do
+    payload = %{"comment_id" => "target", "comment" => "## Codex Workpad\nUpdated"}
+
+    for body <- ["Please address my review.", "", "Progress\n## Codex Workpad", "## Codex Workpad draft", " ## Codex Workpad"] do
+      response =
+        run_update(payload, fn query, _ ->
+          assert String.starts_with?(query, "query SymphonyLinearTaskComments")
+          comments_response([%{"id" => "target", "body" => body}])
+        end)
+
+      assert response["success"] == false
+      assert Jason.decode!(response["output"])["error"]["code"] == "linear_comment_not_workpad"
+    end
   end
 
   test "interaction contract rejects cross-issue, unknown and malformed IDs before any mutation" do
@@ -93,7 +109,7 @@ defmodule SymphonyElixir.Codex.DynamicToolCommentTest do
     response =
       run_update(%{"comment_id" => "workpad", "comment" => "private"}, fn query, _ ->
         cond do
-          query =~ "SymphonyLinearTaskComments" -> comments_response([%{"id" => "workpad"}])
+          query =~ "SymphonyLinearTaskComments" -> comments_response([%{"id" => "workpad", "body" => "## Codex Workpad"}])
           query =~ "commentUpdate" -> {:ok, %{"errors" => [%{"message" => "private"}]}}
           true -> flunk("No append fallback is allowed")
         end
@@ -126,7 +142,7 @@ defmodule SymphonyElixir.Codex.DynamicToolCommentTest do
       run_update(%{"comment_id" => "workpad", "comment" => ""}, fn query, variables ->
         cond do
           query =~ "SymphonyLinearTaskComments" ->
-            comments_response([%{"id" => "workpad"}])
+            comments_response([%{"id" => "workpad", "body" => "## Codex Workpad"}])
 
           query =~ "commentUpdate" ->
             assert variables == %{"id" => "workpad", "body" => ""}

@@ -113,7 +113,7 @@ defmodule SymphonyElixir.Codex.DynamicTool.Sections.RequestExecution do
       query SymphonyLinearTaskComments($id: String!, $after: String) {
         issue(id: $id) {
           comments(first: 100, after: $after) {
-            nodes { id }
+            nodes { id body }
             pageInfo { hasNextPage endCursor }
           }
         }
@@ -175,7 +175,7 @@ defmodule SymphonyElixir.Codex.DynamicTool.Sections.RequestExecution do
           },
           "comment_id" => %{
             "type" => ["string", "null"],
-            "description" => "Existing current-issue comment to update instead of appending."
+            "description" => "ID of the current issue's ## Codex Workpad comment to update in place."
           },
           "target_state" => %{
             "type" => ["string", "null"],

@@ -76,6 +76,11 @@ size of 100 are protocol literals; test IDs and timestamps are fixture data. No 
 were changed. The two existing macro split entries retain their owners and cuts with refreshed
 measurements; this dateless manifest has no due-date field.
 
+SYM-199 reviews all changed Elixir files in path order. Policy checks the stored heading,
+update execution selects the matching comment, request execution requests its body, and
+comment tests exercise the boundary. The named heading and typed error are protocol literals.
+Comment bodies in tests are fixtures.
+
 ## L-04 deterministic sample
 
 Sort the canonical 521-file code set. Let `n = 521`, `s = max(20, ceil(n / 10)) = 53`, and select
