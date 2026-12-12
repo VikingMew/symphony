@@ -1,6 +1,7 @@
 defmodule SymphonyElixir.Worker.EventWriter do
   @moduledoc "Persists a worker event and its run transition atomically, outside the lease owner."
 
+  alias SymphonyElixir.GitHub.PullRequest
   alias SymphonyElixir.{RunFailure, RunLifecycle}
 
   @spec write(module(), map(), {:ok, map()} | {:error, term()}) ::
@@ -56,10 +57,23 @@ defmodule SymphonyElixir.Worker.EventWriter do
       })
 
     with {:ok, _run} <- RunLifecycle.finish_run(persistence, assignment.run_id, status, request.terminal, attrs: attrs),
+         :ok <- record_handoff(persistence, assignment, request),
          {:ok, _event} <- persistence.record_event(terminal_event) do
       :ok
     end
   end
+
+  defp record_handoff(persistence, assignment, %{event_type: "task.completed", summary: %{"handoff" => %{"pr_url" => url, "branch" => head, "linear_state" => "Ready to Merge"}}}) do
+    source = assignment.payload["source"]
+
+    with {:ok, repository} <- PullRequest.project_repository(%{repository_url: source["repository"]}),
+         payload = %{"phase" => "implementation_handoff", "status" => "completed", "url" => url, "repository" => repository, "head" => head, "base" => source["default_branch"]},
+         {:ok, _event} <- persistence.record_event(event_attrs(assignment, "run.phase", payload)) do
+      :ok
+    end
+  end
+
+  defp record_handoff(_persistence, _assignment, _request), do: :ok
 
   defp terminal_status(%{terminal: :completed}), do: "completed"
   defp terminal_status(%{terminal: %RunFailure{classification: "cancelled"}}), do: "cancelled"

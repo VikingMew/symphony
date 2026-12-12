@@ -19,6 +19,7 @@ defmodule SymphonyElixir.WorkerResult do
     lease_lost
     worker_error
     handoff_failed
+    semantic_conflict
     missing_handoff
     source_preparation_failed
     source_preparation_timeout

@@ -80,7 +80,11 @@ pre-sync `task_sha`。若 `base_sha` 与 `task_sha` 的 common ancestor 位于 s
 repository 已非 shallow 仍无共同祖先时返回 `source_topology_invalid` blocked outcome，不得使用
 `--unshallow`、reclone、full-clone fallback 或 `--allow-unrelated-histories`。
 
-共同祖先可见后，若 task 已包含 `base_sha` 则保持 HEAD 不变，否则 merge 精确的 immutable
+恢复 assignment 必须检出已有远端 task head。找到共同祖先后，用 `git merge-tree --write-tree`
+在本地列出冲突路径交给 Codex，保持 HEAD 和工作树不变，跳过自动 merge 及 base 已合入的校验。
+GitHub 仅提供冲突状态。
+
+普通任务共同祖先可见后，若 task 已包含 `base_sha` 则保持 HEAD 不变，否则 merge 精确的 immutable
 `base_sha`。最后验证原 `task_sha` 和 `base_sha` 都是 HEAD 祖先，且
 `merge-base refs/remotes/origin/<default-branch> HEAD == base_sha`，再进入 hooks/Codex。
 

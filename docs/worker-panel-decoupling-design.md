@@ -243,7 +243,7 @@ HEAD、本地 branch fallback、hook 或 Codex。
 若 repository 已非 shallow 且捕获的 base/task SHA 仍无共同祖先，Runtime 保持同一顶层 phase，输出
 `blocked / source_topology_invalid`。`checkout_failed / merge_base_exhausted` evidence 保留两侧 ref、SHA、
 checkout depth 与 `repository_shallow: false`；Panel 立即持久化 blocker，不增加 `failure_counts`，也不安排
-自动 retry。clone/fetch timeout、ref 缺失、merge conflict 等其余准备错误仍为 `failed`。
+自动 retry。clone/fetch timeout、ref 缺失、普通任务的 merge conflict 等其余准备错误仍为 `failed`。
 
 手动 `cancel-current` 是当前内存 assignment 的控制动作，不是持久任务状态。Panel 在当前
 assignment 上记录 pending cancellation；只有持有同一 worker/session 且 heartbeat 提交匹配 active
@@ -267,11 +267,16 @@ issue description 首个非空行精确为 `交付路径:宿主 push` 且 worksp
 root-relative patch path 与 `需宿主 push`，后者保留 PR URL、规范化 target state 及已提供的 branch、
 commit。两者均在 validation 后落 `blocked`，gate 失败时仍保留 blocked 与实际 gate 结果。
 self-reported blocked、marker-only、patch-only、permission-detail-only 均不满足 host-push 判据；两种
-结构化证据都不存在时，missing handoff 仍是 `failed` 并消耗普通预算，bounded detail 指明缺失事件或
+结构化证据都不存在时，普通任务的 missing handoff 仍是 `failed` 并消耗普通预算，bounded detail 指明缺失事件或
 PR URL。
+
+恢复 assignment 的 `handoff.recovery` 携带原 PR URL、repository、head、base、handoff run id 和
+恢复指令。worker 从本地 Git 补入冲突路径。成功 summary 传回 branch、commit、PR URL 和 Linear
+状态，Panel 在终态事务中记录 completed `implementation_handoff` phase。恢复中未解决的 rebase、
+门禁失败或交付失败均返回 blocked，分别记录 `semantic_conflict`、gate 结果或 `handoff_failed`。
+
 failure/no-progress producer 使用 running entry 的实时 `Refining` / `In Progress` state 与 run id；
-merge-conflict 只接受带非空 run id 的 completed handoff，并使用第二次 `Ready to Merge` 读取；review
-findings 使用 review job run id 和投递时的实时 `Ready to Merge`。有效 decision 存续期内自动 retry
+review findings 使用 review job run id 和投递时的实时 `Ready to Merge`。有效 decision 存续期内自动 retry
 被取消和抑制。人工重跑产生较新 run 表示显式重试，即使 state 未变也使旧 decision 作废。
 当 worker 内 Codex 命令执行能力不可用（例如 bwrap/user namespace 创建被拒）时，worker/Codex
 adapter 必须快速产出同一 terminal `failed` outcome，并在 summary reason 中保留可区分原因；Panel

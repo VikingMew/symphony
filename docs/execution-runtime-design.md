@@ -245,9 +245,10 @@ branch retains its pre-sync `task_sha`. If shallow tips hide their common ancest
 deepens only the explicit default/task refspecs by `checkout_depth`, stopping as soon as merge-base
 is visible. After every successful deepen it checks the captured `base_sha` and `task_sha` merge
 base before making another deepen decision; global visible-commit count is not a progress or
-success gate because shallow-boundary changes make that count non-monotonic. It merges the immutable
+success gate because shallow-boundary changes make that count non-monotonic. Ordinary execution merges the immutable
 `base_sha` and verifies both captured SHAs as HEAD ancestors plus exact remote-default merge-base
-before hooks or Codex.
+before hooks or Codex. Conflict recovery keeps the task head for Codex after establishing
+common ancestry, as specified in [source layout](workspace-source-layout-design.md).
 
 The offline Git regression uses unequal linear branches: the task side exposes the shared root
 before the default side reaches it. The final deepen connects already visible commits, leaves the
@@ -429,9 +430,14 @@ Their ordering, commit acknowledgement, retry identity, and expiry race rules ar
 A terminal failure, worker loss, or expiry ends the run and assignment. There is no task requeue. A
 later run can start only after a new live Linear claim proves the issue eligible. Every persistent
 blocker producer uses `BlockingDecision.new/6` with the live Linear state and owning non-empty run
-id: failure and no-progress use the current running entry, merge conflict uses the second
-`Ready to Merge` read plus completed handoff run, and review findings use the review run plus their
+id. Failure and no-progress use the current running entry. Review findings use the review run plus their
 delivery-time `Ready to Merge` read. Persisted issue state is never a producer scope source.
+
+The control plane checks [conflicts](spec-orchestration.md#821-ready-to-merge-merge-conflict-reconciliation)
+during polling, including worker mode. Each successful requeue consumes the single issue/PR
+allowance. The requeue event binds a Ready claim to the latest completed handoff run. A new
+handoff supersedes that binding but retains the PR count. Recovery failures with semantic,
+gate or handoff evidence use the immediate blocked terminal path.
 
 The execution worker keeps a completed assignment and its terminal payload until the Panel accepts
 that exact terminal event. A Panel 503 uses the existing fixed lifecycle retry interval. Passing the

@@ -65,6 +65,7 @@ defmodule SymphonyElixir.GitHub.PullRequest do
       request = %{
         identifier: identifier,
         title: title,
+        recovery_url: opts[:recovery_url],
         body: body,
         repository: repository,
         base: base,
@@ -289,7 +290,7 @@ defmodule SymphonyElixir.GitHub.PullRequest do
       pull_request =
         pull_requests
         |> Enum.map(&normalize_gh_pull_request(&1, request.repository))
-        |> Enum.find(&matching_pull_request?(&1, request))
+        |> matching_open_pull_request(request)
 
       {:ok, mergeability_result(pull_request, request, :gh)}
     else
@@ -452,6 +453,9 @@ defmodule SymphonyElixir.GitHub.PullRequest do
 
   defp ensure_from_lookup(pull_requests, request, create) do
     case matching_open_pull_request(pull_requests, request) do
+      pr when is_binary(request.recovery_url) and (is_nil(pr) or pr.url != request.recovery_url) ->
+        {:error, {:pull_request_conflict, :recovery_target_changed, request.recovery_url}}
+
       nil ->
         case matching_closed_pull_request(pull_requests, request) do
           nil -> create_and_resolve(create, request)
@@ -816,9 +820,10 @@ defmodule SymphonyElixir.GitHub.PullRequest do
   defp project_default_branch(%{"default_branch" => default_branch}), do: BranchName.validate(default_branch)
   defp project_default_branch(_project), do: {:error, :missing_default_branch}
 
-  defp project_repository(%{repository_url: repository_url}), do: parse_repository(repository_url)
-  defp project_repository(%{"repository_url" => repository_url}), do: parse_repository(repository_url)
-  defp project_repository(_project), do: {:error, :missing_github_repository}
+  @spec project_repository(map()) :: {:ok, String.t()} | {:error, term()}
+  def project_repository(%{repository_url: repository_url}), do: parse_repository(repository_url)
+  def project_repository(%{"repository_url" => repository_url}), do: parse_repository(repository_url)
+  def project_repository(_project), do: {:error, :missing_github_repository}
 
   defp parse_repository(repository_url) when is_binary(repository_url) do
     repository_url = String.trim(repository_url)

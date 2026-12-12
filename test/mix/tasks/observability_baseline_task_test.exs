@@ -16,12 +16,12 @@ defmodule Mix.Tasks.ObservabilityBaselineTaskTest do
     on_exit(fn -> File.write!(path, before) end)
 
     assert capture_io(fn -> assert nil == Check.run([]) end) ==
-             "observability baseline remaining: 168\n"
+             "observability baseline remaining: 166\n"
 
     Mix.Task.reenable("observability.check")
     output = capture_io(fn -> assert nil == Check.run(["--write-baseline"]) end)
 
-    assert output == "observability baseline remaining: 168\n"
+    assert output == "observability baseline remaining: 166\n"
     assert File.read!(path) == before
   end
 

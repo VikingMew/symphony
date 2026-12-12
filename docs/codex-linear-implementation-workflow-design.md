@@ -63,7 +63,7 @@ workpad 更新不替代最终 `handoff`。
 
 ### 2. 准备 workspace 和精确分支
 
-Symphony 创建隔离 workspace，并在第一个 Codex turn 前校验 Linear `branchName`。运行时先 fetch
+普通任务中 Symphony 创建隔离 workspace，并在第一个 Codex turn 前校验 Linear `branchName`。运行时先 fetch
 `project.default_branch`，把这次 fetch 的 remote-tracking ref 只解析一次为不可变 `base_sha`，再 checkout
 精确 task branch。远端 branch 不存在时从 `base_sha` 创建；存在时保留原 `task_sha`，把精确
 `base_sha` 以 merge-based history 合入。完成后同时验证 `task_sha` 与 `base_sha` 是 `HEAD` 祖先，且
@@ -81,7 +81,14 @@ SSH execution 中 workspace 只存在于 worker；后续 PR handoff 不得要求
 
 ### 3. Baseline、实现和验证
 
-实现 prompt 明示 configured default branch，并固定 agent 顺序为：用 pull skill 同步该 branch、实现、
+冲突恢复指令优先于普通 pull/merge 指令。Codex 从原 task head 开始，先 fetch 并 rebase 到最新
+配置的 PR base。结合本地冲突路径核对双方意图，仅解决明确的冲突。语义不明时保留进行中的
+rebase，记录路径和疑点并停止交付。明确解决后运行门禁，用原 task SHA 作为显式 lease 推送
+同一 Linear 分支，通过 `create_pull_request` 复用原 open PR，携新 proof 提交 `handoff`。
+worker 门禁通过并完成回写后回到 `Ready to Merge`。语义冲突、门禁失败或交付失败分别保留
+`semantic_conflict`、validation gate 或 `handoff_failed` 证据并转 `Blocked`，停止自动重派。
+
+普通实现 prompt 明示 configured default branch，并固定 agent 顺序为：用 pull skill 同步该 branch、实现、
 验证、commit/push。先运行与改动相关的 baseline/targeted checks，再做最小实现。遵循 repository `AGENTS.md`、spec、
 格式、静态检查和测试约束。验证强度与风险相称；失败命令和原因进入 final result。
 
