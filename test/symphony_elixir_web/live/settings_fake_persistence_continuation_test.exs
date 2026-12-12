@@ -87,9 +87,9 @@ defmodule SymphonyElixirWeb.Live.SettingsFakePersistenceContinuationTest do
     assert html =~ "GPT-6-Luna (Codex default medium)"
     assert html =~ "GPT-6-Luna"
     assert html =~ "GPT-5.3-Codex-Spark" == false
-    assert html =~ "Use Symphony default (GPT-6.2-Astra)"
+    assert html =~ "Use Symphony default (GPT-6.3-Astra)"
     assert html =~ "Use Symphony default (medium)"
-    assert selected_value(html, "#workflow-codex-model") == "gpt-6.2-astra"
+    assert selected_value(html, "#workflow-codex-model") == "gpt-6.3-astra"
     assert selected_value(html, "#workflow-codex-reasoning-effort") == "medium"
     assert html =~ ~s(id="workflow-codex-reasoning-effort")
     assert html =~ ~s(name="workflow[codex_reasoning_effort]")

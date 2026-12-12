@@ -346,10 +346,10 @@ default branch、checkout depth、source strategy、setup/cleanup 等项目自�
 `codex app-server`。`codex.command` 只负责启动 app-server；Codex model 与 reasoning effort
 在 Settings / Runtime 通过枚举 selector 呈现、联动并直接保存，也可以通过 Settings / Import 导入
 `workflow.yml` 的 `codex.model` / `codex.reasoning_effort`。两条路径都写入 instance singleton，
-并且只影响后续 turn/session。selector 与 workflow validation 共用随 bundled `codex-cli 0.174.0` pin 派生的
-code-owned catalog；当前八行依次为 `gpt-6.2-sol`、`gpt-6.2-astra`、`gpt-6.1-terra`、
+并且只影响后续 turn/session。selector 与 workflow validation 共用随 bundled `codex-cli 0.177.3` pin 派生的
+code-owned catalog；当前九行依次为 `gpt-6.3-astra`、`gpt-6.2-sol`、`gpt-6.2-astra`、`gpt-6.1-terra`、
 `gpt-6.1-sol`、`gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna` 和 `gpt-5.6-luna`。Symphony 产品默认
-选择 `gpt-6.2-astra` + `medium`；catalog 仍单独保留该 model 的 `model/list` 原始默认 effort `low`：
+选择 `gpt-6.3-astra` + `medium`；catalog 仍单独保留该 model 的 `model/list` 原始默认 effort `medium`：
 
 不要在 `codex.command` 使用 `-c` / `--config model=...`、
 `-c` / `--config model_reasoning_effort=...` 或 `-m` / `--model`。workflow validation 会把它作为

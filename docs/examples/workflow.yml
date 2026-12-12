@@ -11,7 +11,7 @@ analytics:
 codex:
   approval_policy: "never"
   command: "codex app-server"
-  model: "gpt-6.2-astra"
+  model: "gpt-6.3-astra"
   reasoning_effort: "medium"
   thread_sandbox: "danger-full-access"
   turn_sandbox_policy:

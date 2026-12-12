@@ -5,11 +5,11 @@ defmodule SymphonyElixir.Codex.ModelCatalogTest do
 
   test "catalog records the Codex implementation evidence and visible model rows" do
     assert ModelCatalog.source_evidence() == %{
-             codex_version: "codex-cli 0.174.0",
-             generated_schema_command: "codex app-server generate-json-schema --out tmp/codex-schema-sym-195-20261206",
+             codex_version: "codex-cli 0.177.3",
+             generated_schema_command: "codex app-server generate-json-schema --out tmp/codex-schema-sym-201-20261212",
              model_list_request: %{"includeHidden" => false, "limit" => 100},
-             accepted_turn_count: 46,
-             captured_at: "2026-12-06"
+             model_effort_pair_count: 53,
+             captured_at: "2026-12-12"
            }
 
     rows =
@@ -24,6 +24,13 @@ defmodule SymphonyElixir.Codex.ModelCatalogTest do
       end)
 
     assert rows == [
+             %{
+               id: "gpt-6.3-astra",
+               model: "gpt-6.3-astra",
+               display_name: "GPT-6.3-Astra",
+               default_reasoning_effort: "medium",
+               supported_reasoning_efforts: ~w(low medium high xhigh max ultra persistent)
+             },
              %{
                id: "gpt-6.2-sol",
                model: "gpt-6.2-sol",
@@ -87,7 +94,7 @@ defmodule SymphonyElixir.Codex.ModelCatalogTest do
     option_values = Enum.map(ModelCatalog.model_options(), fn {_label, value} -> value end)
 
     assert option_values == ModelCatalog.model_ids()
-    assert ModelCatalog.reasoning_efforts() == ~w(low medium high xhigh max ultra)
+    assert ModelCatalog.reasoning_efforts() == ~w(low medium high xhigh max ultra persistent)
 
     assert ModelCatalog.reasoning_effort_options("gpt-5.6-luna") |> Enum.map(fn {_label, value} -> value end) ==
              ~w(low medium high xhigh max)
@@ -116,12 +123,12 @@ defmodule SymphonyElixir.Codex.ModelCatalogTest do
   end
 
   test "Symphony defaults to astra with medium effort without changing raw model evidence" do
-    assert ModelCatalog.default_model() == "gpt-6.2-astra"
+    assert ModelCatalog.default_model() == "gpt-6.3-astra"
     assert ModelCatalog.default_reasoning_effort() == "medium"
 
     astra = Enum.find(ModelCatalog.models(), &(&1.model == ModelCatalog.default_model()))
 
-    assert astra.default_reasoning_effort == "low"
+    assert astra.default_reasoning_effort == "medium"
 
     assert ModelCatalog.supports_reasoning_effort?(
              ModelCatalog.default_model(),

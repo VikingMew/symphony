@@ -7,12 +7,12 @@ defmodule SymphonyElixir.WorkflowFormCodexModelTest do
   test "empty workflow form uses the Symphony product model defaults" do
     draft = WorkflowForm.empty()
 
-    assert draft["codex_model"] == "gpt-6.2-astra"
+    assert draft["codex_model"] == "gpt-6.3-astra"
     assert draft["codex_reasoning_effort"] == "medium"
     assert WorkflowForm.field_errors(draft) == %{}
 
     assert {:ok, config} = WorkflowForm.to_config(draft)
-    assert get_in(config, ["codex", "model"]) == "gpt-6.2-astra"
+    assert get_in(config, ["codex", "model"]) == "gpt-6.3-astra"
     assert get_in(config, ["codex", "reasoning_effort"]) == "medium"
   end
 
@@ -20,12 +20,13 @@ defmodule SymphonyElixir.WorkflowFormCodexModelTest do
     yaml = File.read!("docs/examples/workflow.yml")
     assert {:ok, "workflow.yml", draft} = WorkflowSettingsPackage.import_draft(yaml, WorkflowForm.empty())
 
-    assert draft["codex_model"] == "gpt-6.2-astra"
+    assert draft["codex_model"] == "gpt-6.3-astra"
     assert draft["codex_reasoning_effort"] == "medium"
   end
 
   test "round-trips codex model and reasoning effort through workflow raw content" do
     model_efforts = [
+      {"gpt-6.3-astra", "persistent"},
       {"gpt-6.2-sol", "ultra"},
       {"gpt-6.2-astra", "ultra"},
       {"gpt-6.1-terra", "ultra"},
@@ -76,7 +77,7 @@ defmodule SymphonyElixir.WorkflowFormCodexModelTest do
     assert Map.has_key?(config["codex"], "reasoning_effort") == false
 
     assert {:ok, settings} = Schema.parse(config)
-    assert settings.codex.model == "gpt-6.2-astra"
+    assert settings.codex.model == "gpt-6.3-astra"
     assert settings.codex.reasoning_effort == "medium"
   end
 

@@ -314,21 +314,21 @@ The default final image contains the standalone Codex CLI, `gh`, git, SSH, ripgr
 PostgreSQL clients, SQLite cutover tooling, and the repository-pinned Elixir quality-gate
 toolchain. The separate `worker` target remains available for SSH-reachable Codex workers.
 
-Builds pin Codex CLI to `0.174.0` through the shared `CODEX_VERSION` build argument. The shared
+Builds pin Codex CLI to `0.177.3` through the shared `CODEX_VERSION` build argument. The shared
 Codex stage maps `amd64` to `x86_64-unknown-linux-musl` with SHA-256
-`f724403204e9c42ce4d4f7d4a3de15b1d7aadb267cd0dd86e1f8d6e6da54aca1` and `arm64` to
+`bd983f2a0525cef736287e86eccc741b51867252eea891ecc2967ad6c83e191a` and `arm64` to
 `aarch64-unknown-linux-musl` with SHA-256
-`0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f`, verifies the release
+`88db59695c8cf9637ae9ac9978e037d969d11c1d862f7e26847af44803746080`, verifies the release
 archive before extraction, and installs only `/usr/local/bin/codex`. The `symphony`, SSH `worker`,
 and `execution-worker` targets copy that file and gain no Node.js, npm, or npx runtime from Codex.
 All three targets also inherit mise `2025.8.16`, Erlang `28`, Elixir `1.19.5-otp-28`, Mix, Make,
 and native build dependencies from one build-time stage. The language versions match `mise.toml`;
 mise links the preinstalled runtimes during the image build, so `mise exec` does not install them
-in an issue workspace. The matching eight-row code-owned catalog exposes `gpt-6.2-sol`,
+in an issue workspace. The matching nine-row code-owned catalog exposes `gpt-6.3-astra`, `gpt-6.2-sol`,
 `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, and
 `gpt-5.6-luna` to workflow validation and Settings / Runtime. Save instance-owned selector changes
 directly in Runtime or through Import; absent selectors use Symphony's catalog-backed product
-default, `gpt-6.2-astra` with `medium` reasoning effort. The catalog retains the raw
+default, `gpt-6.3-astra` with `medium` reasoning effort. The catalog retains the raw
 `model/list` default effort separately. Subsequent turns read the resolved values. Mutable Mix,
 Hex, mise, and XDG-aware build-tool caches
 live under each target's
