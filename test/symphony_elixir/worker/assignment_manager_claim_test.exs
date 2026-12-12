@@ -3,8 +3,9 @@ defmodule SymphonyElixir.Worker.AssignmentManagerClaimTest do
   import ExUnit.CaptureLog
   alias SymphonyElixir.{Config, EnvironmentFailureCircuit, Orchestrator, Workflow}
   alias SymphonyElixir.Linear.Issue
+  alias SymphonyElixir.MergeConflictReconciler
   alias SymphonyElixir.TestSupport.FakePersistence
-  alias SymphonyElixir.Worker.AssignmentManager
+  alias SymphonyElixir.Worker.{AssignmentManager, ExecutionPayload, Executor, Payload, Runtime}
   alias SymphonyElixirWeb.WorkerApiController
 
   defmodule Tracker do
@@ -89,6 +90,10 @@ defmodule SymphonyElixir.Worker.AssignmentManagerClaimTest do
     defdelegate list_runs_for_issue(identifier, opts), to: FakePersistence
     defdelegate get_run(id), to: FakePersistence
     defdelegate get_event(id), to: FakePersistence
+    defdelegate list_events(opts), to: FakePersistence
+    defdelegate worker_event_transaction(fun), to: FakePersistence
+    defdelegate repo_available?(), to: FakePersistence
+    defdelegate update_run(run, attrs), to: FakePersistence
     defdelegate finish_run(id, status, attrs), to: FakePersistence
     defdelegate upsert_issue(attrs), to: FakePersistence
 
@@ -610,6 +615,170 @@ defmodule SymphonyElixir.Worker.AssignmentManagerClaimTest do
 
     assert implementation_run_event["failure_reason"] == "validation_failed"
     assert implementation_run_event["failure_evidence"] == implementation_run.failure_evidence
+  end
+
+  @pr %{head: "feature", base: "main", repository: "openai/symphony", url: "https://github.com/openai/symphony/pull/17", conflicting: true}
+
+  describe "conflict recovery" do
+    @describetag :tmp_dir
+    @describetag :recovery
+    setup context do
+      previous = Application.get_env(:symphony_elixir, :persistence_module)
+      Application.put_env(:symphony_elixir, :persistence_module, FakePersistence)
+
+      on_exit(fn ->
+        if previous do
+          Application.put_env(:symphony_elixir, :persistence_module, previous)
+        else
+          Application.delete_env(:symphony_elixir, :persistence_module)
+        end
+      end)
+
+      issue = Agent.get(Tracker, &%{&1.issue | state: "Ready to Merge", branch_name: @pr.head})
+      Tracker.put_issue(issue)
+      FakePersistence.put_issues([%{id: "record", project_id: "fake-project-id", identifier: issue.identifier, blocking_decision: nil, state: issue.state}])
+
+      {:ok, _} =
+        FakePersistence.record_event(%{
+          event_type: "run.phase",
+          run_id: "prior",
+          issue_identifier: issue.identifier,
+          payload: %{"phase" => "implementation_handoff", "status" => "completed", "url" => @pr.url, "head" => @pr.head, "base" => @pr.base, "repository" => @pr.repository}
+        })
+
+      assert :requeued = reconcile_conflict(issue)
+      assert :stale = reconcile_conflict(issue)
+      assert {:ok, assignment} = claim(context)
+      assert assignment.issue.state == "In Progress"
+      assert Tracker.updates() == 2
+      assert %{"url" => url, "base" => "main", "head" => "feature", "handoff_run_id" => "prior"} = assignment.payload["handoff"]["recovery"]
+      assert url == @pr.url
+      remote = conflicting_repository(context.tmp_dir)
+
+      config = %SymphonyElixir.Worker.Config{
+        panel_url: "http://panel.test",
+        registration_token: "test",
+        worker_name: "test",
+        workspace_root: Path.join(context.tmp_dir, "leases"),
+        cache_root: Path.join(context.tmp_dir, "cache"),
+        log_root: Path.join(context.tmp_dir, "logs")
+      }
+
+      execution =
+        assignment.payload
+        |> ExecutionPayload.from_task_payload()
+        |> Map.merge(%{
+          "repository" => "file://" <> remote,
+          "hooks" => [],
+          "checkout_depth" => 1,
+          "required_gates" => [%{"command" => "git merge-base --is-ancestor origin/main HEAD && grep -qx combined shared.txt", "timeout_seconds" => 10, "name" => "history"}]
+        })
+
+      %{assignment: assignment, config: config, remote: remote, claim: Map.put(assignment.correlation, "execution", execution)}
+    end
+
+    test "starts from the task head, rebases, pushes and completes the same PR", context do
+      {:ok, ordinary} = context.claim["execution"] |> update_in(["handoff"], &Map.delete(&1, "recovery")) |> Payload.parse()
+
+      assert {:error, {:source_preparation_failed, :task_branch_merge_failed, _}} =
+               Executor.prepare(ordinary, Path.join(context.tmp_dir, "ordinary"), fn _, _ -> :ok end)
+
+      result = execute_recovery(context, :success)
+      assert result.validation.overall_status == :passed
+      assert result.status == :completed
+      assert git(context.remote, ~w(merge-base --is-ancestor main feature)) == ""
+      assert git(context.remote, ~w(show feature:shared.txt)) == "combined"
+      assert {:ok, [issue]} = Tracker.fetch_candidate_issues()
+      assert issue.state == "Ready to Merge"
+      assert [%{run_id: run_id, payload: payload} | _] = FakePersistence.list_events(event_type: "run.phase")
+      assert run_id == context.assignment.run_id
+      assert payload["url"] == @pr.url
+      assert :stale = reconcile_conflict(issue)
+      assert [%{payload: %{"count" => 1}}] = FakePersistence.list_events(event_type: "issue.merge_conflict_requeued")
+    end
+
+    for {scenario, reason} <- [ambiguous: "semantic_conflict", gate: "non_zero", delivery: "handoff_failed", missing: "handoff_failed"] do
+      test "blocks #{scenario} with typed evidence and no redispatch", context do
+        assert %{status: :blocked} = execute_recovery(context, unquote(scenario))
+        run = FakePersistence.get_run(context.assignment.run_id)
+        assert run.status == "blocked"
+        assert run.failure_evidence["reason"] == unquote(reason)
+        assert_receive {:"$gen_cast", {:worker_task_finished, "claim-issue", {:blocked, failure}}}
+        assert failure.evidence == run.failure_evidence
+        assert :stale = reconcile_conflict(context.assignment.issue)
+        assert {:ok, {:empty, 5}} = claim(context)
+      end
+    end
+  end
+
+  defp reconcile_conflict(issue) do
+    MergeConflictReconciler.reconcile(issue, %{repository_url: "https://github.com/openai/symphony", default_branch: @pr.base},
+      mergeability: fn _, _, _ -> {:ok, @pr} end,
+      issue_state_fetcher: &Tracker.fetch_issue_states_by_ids/1,
+      update_state: &Tracker.update_issue_state/2
+    )
+  end
+
+  defp conflicting_repository(root) do
+    remote = Path.join(root, "remote")
+    git(root, ~w(init -b main remote))
+    commit_file(remote, "initial")
+    git(remote, ~w(checkout -b feature))
+    commit_file(remote, "task")
+    git(remote, ~w(checkout main))
+    commit_file(remote, "base")
+    remote
+  end
+
+  defp commit_file(root, content) do
+    File.write!(Path.join(root, "shared.txt"), content)
+    git(root, ~w(add shared.txt))
+    git(root, ["commit", "-m", content])
+  end
+
+  defp git(root, args) do
+    {output, code} = System.cmd("git", ~w(-c user.name=Test -c user.email=test@example.test) ++ args, cd: root, stderr_to_stdout: true)
+    assert code == 0, output
+    String.trim(output)
+  end
+
+  defp execute_recovery(context, scenario) do
+    launch = fn _, _, payload, workspace, _ ->
+      assert payload.codex.prompt =~ @pr.url
+      assert payload.codex.prompt =~ "rebase this branch onto the latest origin/main"
+      assert payload.codex.prompt =~ ~s(Local conflict paths: ["shared.txt"])
+      assert git(workspace, ~w(branch --show-current)) == @pr.head
+      assert git(workspace, ~w(show HEAD:shared.txt)) == "task"
+      assert {_, 1} = System.cmd("git", ~w(rebase origin/main), cd: workspace, stderr_to_stdout: true)
+      handoff = resolve_rebase(workspace, scenario)
+      %{status: :passed, duration_ms: 1, handoff: handoff}
+    end
+
+    deliver = fn _, _, _, codex ->
+      if scenario == :delivery do
+        {:error, {:handoff_failed, :unavailable}}
+      else
+        :ok = Tracker.update_issue_state(context.assignment.issue.id, "Ready to Merge")
+        {:ok, Map.put(codex.handoff, "linear_state", "Ready to Merge")}
+      end
+    end
+
+    result = Executor.execute_with_delivery(context.config, context.claim, fn _, _ -> :ok end, launch, deliver)
+    summary = Runtime.host_terminal_summary(result, context.config, context.claim)
+    type = if result.status == :completed, do: "task.completed", else: "task.failed"
+    assert {:ok, _} = AssignmentManager.record_event(context.worker.id, context.session.id, context.assignment.id, type, %{"summary" => summary}, context.manager)
+    result
+  end
+
+  defp resolve_rebase(_workspace, :ambiguous), do: nil
+
+  defp resolve_rebase(workspace, scenario) do
+    File.write!(Path.join(workspace, "shared.txt"), if(scenario == :gate, do: "invalid", else: "combined"))
+    git(workspace, ~w(add shared.txt))
+    git(workspace, ~w(-c core.editor=true rebase --continue))
+    head = git(workspace, ~w(rev-parse origin/feature))
+    git(workspace, ["push", "--force-with-lease=feature:#{head}", "origin", "feature"])
+    if scenario != :missing, do: %{"branch" => @pr.head, "commit" => git(workspace, ~w(rev-parse HEAD)), "pr_url" => @pr.url}
   end
 
   defp claim(context) do

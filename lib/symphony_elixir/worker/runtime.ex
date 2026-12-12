@@ -356,6 +356,12 @@ defmodule SymphonyElixir.Worker.Runtime do
       "detail" => terminal_detail(result)
     }
 
+    summary =
+      case result do
+        %{handoff: %{"pr_url" => _url} = handoff} -> Map.put(summary, "handoff", Map.drop(handoff, ["pr_proof"]))
+        _ -> summary
+      end
+
     case Map.get(result, :failure_evidence) do
       %{} = evidence -> Map.put(summary, "failure_evidence", evidence)
       nil -> summary
@@ -365,6 +371,7 @@ defmodule SymphonyElixir.Worker.Runtime do
   defp terminal_phase(:completed, _result), do: "complete"
   defp terminal_phase(_status, %{phase: :workspace}), do: "checkout"
   defp terminal_phase(_status, %{phase: :codex}), do: "codex"
+  defp terminal_phase(:blocked, %{phase: :handoff}), do: "handoff"
   defp terminal_phase(_status, %{phase: :lease}), do: "codex"
   defp terminal_phase(_status, %{reason: :source_preparation_timeout}), do: "source_preparation"
   defp terminal_phase(_status, %{reason: :source_preparation_failed}), do: "source_preparation"
@@ -374,6 +381,11 @@ defmodule SymphonyElixir.Worker.Runtime do
 
   defp reason_for(:cancelled, _), do: "cancelled"
   defp reason_for(:blocked, %{reason: :source_topology_invalid}), do: "source_topology_invalid"
+  defp reason_for(:blocked, %{reason: :semantic_conflict}), do: "semantic_conflict"
+
+  defp reason_for(:blocked, %{reason: :validation_failed, validation: %{overall_status: :timed_out}}), do: "timed_out"
+  defp reason_for(:blocked, %{reason: :validation_failed}), do: "non_zero"
+
   defp reason_for(:blocked, _), do: "handoff_failed"
   defp reason_for(_, %{reason: {:handoff_failed, _detail}}), do: "handoff_failed"
   defp reason_for(_, %{validation: %{overall_status: :failed}}), do: "non_zero"

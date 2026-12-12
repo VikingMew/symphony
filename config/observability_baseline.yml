@@ -206,16 +206,6 @@
       "reason": "error tuple branch returns success without a registered failure event or typed error"
     },
     {
-      "identifier": "logger.error:e86172f43b74",
-      "path": "lib/symphony_elixir/merge_conflict_reconciler.ex",
-      "reason": "Logger.error lacks registered metadata: event,operation,location,expected_shape,error_code,retryable"
-    },
-    {
-      "identifier": "logger.warning:a68a7a631a19",
-      "path": "lib/symphony_elixir/merge_conflict_reconciler.ex",
-      "reason": "Logger.warning lacks registered metadata: event,operation,location,expected_shape,error_code,retryable"
-    },
-    {
       "identifier": "logger.error:4490d664b1fe",
       "path": "lib/symphony_elixir/migration_check.ex",
       "reason": "Logger.error lacks registered metadata: event,operation,location,expected_shape,error_code,retryable"

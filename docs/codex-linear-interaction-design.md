@@ -33,6 +33,10 @@ Todo -> Refining -> Needs Refinement Review -> Ready -> In Progress
 - 可调度状态：`Todo`、`Ready`、`In Progress`。
 - 人工等待状态：`Needs Refinement Review`、`Ready to Merge`。
 - `Ready to Merge` 没有 executable route，Orchestrator 不领取它。
+- 控制面按 [编排规范 §8.2.1](spec-orchestration.md#821-ready-to-merge-merge-conflict-reconciliation)
+  复核交付 run、Linear 状态和两次同一 open PR 的确定冲突。仅支持以项目配置的默认分支为 base 的 PR。
+  先持久化恢复事件，再请求回 `Ready`，每个 issue 和 PR 限一次。写入失败不发请求，Linear 返回错误时撤销该事件。
+  普通领取再转 `In Progress`。不确定或暂不可用时不改状态、不计次、不写 blocker。
 - 人工提出实现修改时使用 `Ready to Merge -> In Progress`。Codex 更新同一 Linear
   `branchName` 和同一 PR，重新验证后再次请求 `Ready to Merge`。
 - `Done` 是默认流唯一成功终态；`Canceled`、`Cancelled`、`Duplicate` 保持取消终态。

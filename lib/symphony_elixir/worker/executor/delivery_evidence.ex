@@ -2,6 +2,65 @@ defmodule SymphonyElixir.Worker.Executor.DeliveryEvidence do
   @moduledoc false
 
   alias SymphonyElixir.StateName
+  alias SymphonyElixir.Worker.Payload
+
+  @type handoff_check :: {:ok, :ready | {:blocked, term(), map()}} | {:error, term()} | {:error, term(), map()}
+
+  @spec handoff_requirement(Payload.t(), map(), Path.t()) :: handoff_check()
+  def handoff_requirement(%{handoff: %{"recovery" => recovery}}, %{handoff: nil}, workspace) do
+    if Enum.any?(~w(rebase-merge rebase-apply), &File.dir?(Path.join([workspace, ".git", &1]))) do
+      {:error, {:semantic_conflict, recovery["url"]}}
+    else
+      {:ok, {:blocked, {:handoff_failed, :missing_handoff}, recovery}}
+    end
+  end
+
+  def handoff_requirement(
+        %{
+          codex: %{profile: "implementation", issue: %{identifier: identifier, description: description}},
+          handoff: %{"policy" => "push_pr_then_restricted_linear"}
+        },
+        %{handoff: nil} = codex,
+        workspace
+      ) do
+    patch_path = identifier <> ".patch"
+
+    cond do
+      host_push_directive?(description) and File.regular?(Path.join(workspace, patch_path)) ->
+        evidence = %{"marker" => "需宿主 push", "patch_path" => patch_path}
+        {:ok, {:blocked, {:handoff_failed, {:host_push_required, evidence}}, evidence}}
+
+      match?({:complete, %{}}, codex.delivery_evidence) ->
+        {:complete, evidence} = codex.delivery_evidence
+        {:ok, {:blocked, {:handoff_failed, {:completed_delivery_missing_handoff, evidence}}, evidence}}
+
+      true ->
+        {:incomplete, evidence} = codex.delivery_evidence
+        {:error, {:handoff_failed, :missing_handoff}, evidence}
+    end
+  end
+
+  def handoff_requirement(
+        %{codex: %{profile: "refinement"}},
+        %{delivery_evidence: {:incomplete, evidence}},
+        _workspace
+      ) do
+    detail = Map.put(evidence, "reason", "missing_refinement_completion")
+
+    {:ok, {:blocked, {:handoff_failed, {:missing_refinement_completion, detail}}, detail}}
+  end
+
+  def handoff_requirement(_payload, _codex, _workspace), do: {:ok, :ready}
+
+  @spec recovery_outcome(map(), map() | nil) :: map()
+  def recovery_outcome(%{reason: {:semantic_conflict, url}}, %{}), do: %{status: :blocked, phase: :codex, reason: :semantic_conflict, failure_evidence: %{"pr_url" => url}}
+
+  def recovery_outcome(%{validation: %{overall_status: status}} = result, %{}) when status in [:failed, :timed_out, :toolchain_unavailable] do
+    Map.merge(result, %{status: :blocked, phase: :validation, reason: :validation_failed})
+  end
+
+  def recovery_outcome(%{reason: {:handoff_failed, _detail}} = result, %{}), do: Map.merge(result, %{status: :blocked, phase: :handoff})
+  def recovery_outcome(result, _recovery), do: result
 
   @spec completion(String.t(), [map()]) :: {:complete | :incomplete, map()} | nil
   def completion("implementation", events), do: completed(events)

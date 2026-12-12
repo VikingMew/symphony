@@ -1,4 +1,3 @@
-# Locality split index: docs/code-locality.md#temporary-clause-splits
 defmodule SymphonyElixir.Worker.Executor do
   @moduledoc "Lease-owned preparation, execution, validation, and handoff pipeline."
 
@@ -30,6 +29,12 @@ defmodule SymphonyElixir.Worker.Executor do
 
   @spec execute(Config.t(), map(), (String.t(), map() -> term())) :: map()
   def execute(config, claim, progress) do
+    execute_with_delivery(config, claim, progress, &run_codex/5, &handoff/4)
+  end
+
+  @doc false
+  @spec execute_with_delivery(Config.t(), map(), function(), function(), function()) :: map()
+  def execute_with_delivery(config, claim, progress, launch, deliver) do
     Process.flag(:trap_exit, true)
 
     with {:ok, payload} <- Payload.parse(claim["execution"]),
@@ -40,26 +45,39 @@ defmodule SymphonyElixir.Worker.Executor do
          {:ok, source} <- prepare(payload, workspace, progress),
          :ok <- run_steps(payload.hooks, workspace, :hook_failed),
          :ok <- not_cancelled(),
-         %{status: :passed} = codex <- run_codex(config, claim, payload, workspace, progress),
+         %{status: :passed} = codex <- launch.(config, claim, recovery_prompt(payload, source), workspace, progress),
          {:ok, handoff_requirement} <- handoff_requirement(payload, codex, workspace),
          {:ok, validation} <-
-           validate_handoff_requirement(
-             handoff_requirement,
-             config,
-             claim,
-             source,
-             codex,
-             payload.gates,
-             workspace,
-             log_dir
-           ),
+           validate_handoff_requirement(handoff_requirement, config, claim, source, codex, payload.gates, workspace, log_dir),
          :ok <- not_cancelled(),
-         {:ok, handoff} <- handoff(config, claim, payload, codex) do
+         {:ok, handoff} <- deliver.(config, claim, payload, codex) do
       summary = summary(config, claim, source, codex, validation)
       Validation.write!(Path.join(log_dir, "validation.json"), summary)
       Map.merge(summary, %{status: :completed, phase: :handoff, handoff: handoff})
     else
-      result -> execution_result(result)
+      result -> DeliveryEvidence.recovery_outcome(execution_result(result), get_in(claim, ["execution", "handoff", "recovery"]))
+    end
+  end
+
+  defp recovery_prompt(payload, %{conflict_paths: paths}) do
+    instructions = payload.handoff["recovery"]["instructions"]
+    update_in(payload.codex.prompt, &(&1 <> "\n\n#{instructions}\nLocal conflict paths: #{Jason.encode!(paths)}"))
+  end
+
+  defp recovery_prompt(payload, _source), do: payload
+
+  defp conflict_paths(base, timeout, workspace, progress) do
+    operation = "git_merge_tree"
+    command = "git merge-tree --write-tree --no-messages --name-only -z HEAD #{shell(base)}"
+
+    case run_source_command(operation, command, timeout, workspace, progress) do
+      %{exit_code: code, detail: output} when code in [0, 1] ->
+        complete_source_progress(progress, operation, "Conflict paths identified")
+        [_tree | paths] = String.split(output, <<0>>, trim: true)
+        {:ok, paths}
+
+      other ->
+        source_query_error(operation, "checkout_failed", :merge_tree_failed, other, progress)
     end
   end
 
@@ -128,6 +146,8 @@ defmodule SymphonyElixir.Worker.Executor do
           Process.put(audit_key, [])
           audit_recorder = recording_audit_recorder(config, claim, audit_key)
 
+          project = RuntimeConfig.settings!().project
+
           app_server_opts = [
             profile: codex.profile,
             run_id: Map.fetch!(claim, "run_id"),
@@ -139,7 +159,7 @@ defmodule SymphonyElixir.Worker.Executor do
               task_id: Map.fetch!(claim, "task_id"),
               graphql: &worker_graphql/2,
               pull_request_proof_secret: proof_secret,
-              pull_request_creator: project_pull_request_creator(RuntimeConfig.settings!().project)
+              pull_request_creator: project_pull_request_creator(project, payload.handoff["recovery"]["url"])
             ]
           ]
 
@@ -148,6 +168,10 @@ defmodule SymphonyElixir.Worker.Executor do
         end)
       end)
 
+    codex_result(execution_result, proof_secret, started)
+  end
+
+  defp codex_result(execution_result, proof_secret, started) do
     {result, delivery_evidence} =
       case execution_result do
         {result, delivery_evidence} -> {result, delivery_evidence}
@@ -178,8 +202,8 @@ defmodule SymphonyElixir.Worker.Executor do
     end
   end
 
-  defp project_pull_request_creator(project) do
-    fn issue, rendered, _opts -> PullRequest.ensure_open(issue, project, rendered, []) end
+  defp project_pull_request_creator(project, recovery_url) do
+    fn issue, rendered, _opts -> PullRequest.ensure_open(issue, project, rendered, recovery_url: recovery_url) end
   end
 
   defp run_app_server(workspace, prompt, issue, opts, session_observer) do
@@ -330,7 +354,26 @@ defmodule SymphonyElixir.Worker.Executor do
     )
   end
 
-  defp prepare_task_branch(branch, default_branch, base_sha, depth, timeout, workspace, progress) do
+  defp prepare_task_branch(%{handoff: %{"recovery" => %{}}} = payload, base_sha, depth, timeout, workspace, progress) do
+    with {:ok, task_sha} <- checkout_remote_task_head(payload.branch, depth, timeout, workspace, progress),
+         :ok <- ensure_common_ancestor(payload.branch, payload.default_branch, base_sha, task_sha, depth, timeout, workspace, progress),
+         {:ok, paths} <- conflict_paths(base_sha, timeout, workspace, progress) do
+      {:ok, task_sha, %{conflict_paths: paths}}
+    end
+  end
+
+  defp prepare_task_branch(payload, base_sha, depth, timeout, workspace, progress) do
+    %{branch: branch, default_branch: default_branch} = payload
+    default_ref = "refs/remotes/origin/#{default_branch}"
+
+    with {:ok, task_sha} <-
+           prepare_ordinary_branch({branch, default_branch, base_sha}, depth, timeout, workspace, progress),
+         :ok <- verify_prepared_branch(default_ref, base_sha, task_sha, timeout, workspace, progress) do
+      {:ok, task_sha, %{}}
+    end
+  end
+
+  defp prepare_ordinary_branch({branch, default_branch, base_sha}, depth, timeout, workspace, progress) do
     lookup =
       run_source_command(
         "git_branch_lookup",
@@ -377,24 +420,21 @@ defmodule SymphonyElixir.Worker.Executor do
   defp prepare_existing_task_branch({branch, default_branch, base_sha}, {depth, timeout, workspace, progress}) do
     complete_source_progress(progress, "git_branch_lookup", "Remote task branch found")
 
-    with :ok <- fetch_branch(branch, depth, timeout, workspace, progress, :task_branch_fetch_failed),
-         :ok <-
-           source_command(
-             "checkout_failed",
-             "git_checkout",
-             "git checkout -b #{shell(branch)} #{shell("refs/remotes/origin/#{branch}")}",
-             timeout,
-             workspace,
-             progress,
-             :task_branch_checkout_failed
-           ),
-         {:ok, task_sha} <- resolve_commit("HEAD", timeout, workspace, progress, :task_head_resolution_failed),
+    with {:ok, task_sha} <- checkout_remote_task_head(branch, depth, timeout, workspace, progress),
          :ok <-
            sync_task_branch(
              {branch, default_branch, base_sha, task_sha},
              {depth, timeout, workspace, progress}
            ) do
       {:ok, task_sha}
+    end
+  end
+
+  defp checkout_remote_task_head(branch, depth, timeout, workspace, progress) do
+    with :ok <- fetch_branch(branch, depth, timeout, workspace, progress, :task_branch_fetch_failed),
+         :ok <-
+           source_command("checkout_failed", "git_checkout", "git checkout -b #{shell(branch)} #{shell("refs/remotes/origin/#{branch}")}", timeout, workspace, progress, :task_branch_checkout_failed) do
+      resolve_commit("HEAD", timeout, workspace, progress, :task_head_resolution_failed)
     end
   end
 
@@ -501,44 +541,8 @@ defmodule SymphonyElixir.Worker.Executor do
   end
 
   @doc false
-  @spec handoff_requirement(Payload.t(), map(), Path.t()) ::
-          {:ok, :ready | {:blocked, term(), map()}} | {:error, term()} | {:error, term(), map()}
-  def handoff_requirement(
-        %{
-          codex: %{profile: "implementation", issue: %{identifier: identifier, description: description}},
-          handoff: %{"policy" => "push_pr_then_restricted_linear"}
-        },
-        %{handoff: nil} = codex,
-        workspace
-      ) do
-    patch_path = identifier <> ".patch"
-
-    cond do
-      DeliveryEvidence.host_push_directive?(description) and File.regular?(Path.join(workspace, patch_path)) ->
-        evidence = %{"marker" => "需宿主 push", "patch_path" => patch_path}
-        {:ok, {:blocked, {:handoff_failed, {:host_push_required, evidence}}, evidence}}
-
-      match?({:complete, %{}}, codex.delivery_evidence) ->
-        {:complete, evidence} = codex.delivery_evidence
-        {:ok, {:blocked, {:handoff_failed, {:completed_delivery_missing_handoff, evidence}}, evidence}}
-
-      true ->
-        {:incomplete, evidence} = codex.delivery_evidence
-        {:error, {:handoff_failed, :missing_handoff}, evidence}
-    end
-  end
-
-  def handoff_requirement(
-        %{codex: %{profile: "refinement"}},
-        %{delivery_evidence: {:incomplete, evidence}},
-        _workspace
-      ) do
-    detail = Map.put(evidence, "reason", "missing_refinement_completion")
-
-    {:ok, {:blocked, {:handoff_failed, {:missing_refinement_completion, detail}}, detail}}
-  end
-
-  def handoff_requirement(_payload, _codex, _workspace), do: {:ok, :ready}
+  @spec handoff_requirement(Payload.t(), map(), Path.t()) :: DeliveryEvidence.handoff_check()
+  defdelegate handoff_requirement(payload, codex, workspace), to: DeliveryEvidence
 
   defp validate_handoff_requirement(:ready, config, claim, source, codex, gates, workspace, log_dir) do
     validate(config, claim, source, codex, gates, workspace, log_dir)
@@ -973,28 +977,18 @@ defmodule SymphonyElixir.Worker.Executor do
 
     with {:ok, base_sha} <-
            resolve_commit(default_ref, timeout, workspace, progress, :base_ref_resolution_failed),
-         {:ok, task_sha} <-
-           prepare_task_branch(
-             payload.branch,
-             payload.default_branch,
-             base_sha,
-             depth,
-             timeout,
-             workspace,
-             progress
-           ),
-         :ok <- verify_prepared_branch(default_ref, base_sha, task_sha, timeout, workspace, progress),
+         {:ok, task_sha, context} <- prepare_task_branch(payload, base_sha, depth, timeout, workspace, progress),
          {:ok, prepared_head} <-
            resolve_commit("HEAD", timeout, workspace, progress, :prepared_head_resolution_failed),
          {:ok, prepared_branch} <- current_branch({timeout, workspace, progress}) do
       {:ok,
-       %{
+       Map.merge(context, %{
          base_sha: base_sha,
          default_branch: payload.default_branch,
          prepared_head: prepared_head,
          task_sha: task_sha,
          task_branch: prepared_branch
-       }}
+       })}
     end
   end
 end

@@ -1,6 +1,6 @@
 defmodule SymphonyElixir.Worker.ClaimCommit do
   @moduledoc "Commits one prepared claim using stable run, assignment, and event identities."
-  alias SymphonyElixir.{Config, ExecutionRequirement, PromptBuilder, RunFailure}
+  alias SymphonyElixir.{Config, ExecutionRequirement, MergeConflictReconciler, PromptBuilder, RunFailure}
 
   alias SymphonyElixir.AgentRunner.Policy
   alias SymphonyElixir.Linear.Issue
@@ -95,11 +95,12 @@ defmodule SymphonyElixir.Worker.ClaimCommit do
 
   defp activate(deps, prepared, run, issue, context) do
     with :ok <- validate_current_state(prepared, issue),
+         {:ok, recovery} <- MergeConflictReconciler.recovery(deps.persistence, prepared.issue, Config.settings!().project),
          {:ok, started_issue} <-
            ClaimStage.measure(context, :linear_transition, fn ->
              move_to_worker_started(deps.tracker, issue, prepared.profile)
            end) do
-      publishable_assignment(deps, prepared, run, started_issue, context)
+      publishable_assignment(deps, prepared, run, started_issue, context, recovery)
     else
       {:error, reason} -> transition_failed(deps, prepared, reason, context)
     end
@@ -120,7 +121,7 @@ defmodule SymphonyElixir.Worker.ClaimCommit do
   defp uncertain_transition?({:linear_api_status, status, _body}) when status == 429 or status in 500..599, do: true
   defp uncertain_transition?(_reason), do: false
 
-  defp publishable_assignment(deps, prepared, run, issue, context) do
+  defp publishable_assignment(deps, prepared, run, issue, context, recovery) do
     assignment =
       ClaimStage.measure(context, :assignment_payload, fn ->
         prompt =
@@ -130,7 +131,7 @@ defmodule SymphonyElixir.Worker.ClaimCommit do
             allowed_updates: Config.workflow_allowed_updates(prepared.profile)
           )
 
-        build_assignment(prepared.assignment_id, issue, run, prepared.worker, prepared.session, prepared.admission, prompt: prompt, profile: prepared.profile, expires_at: nil)
+        build_assignment(prepared.assignment_id, issue, run, prepared.worker, prepared.session, prepared.admission, prompt: prompt, recovery: recovery, profile: prepared.profile, expires_at: nil)
       end)
 
     result =
@@ -189,6 +190,8 @@ defmodule SymphonyElixir.Worker.ClaimCommit do
 
   defp build_assignment(id, issue, run, worker, session, admission, opts) do
     payload = Events.worker_assignment_payload(issue, run, admission, opts[:prompt], opts[:profile]).payload
+
+    payload = if opts[:recovery], do: put_in(payload, ["handoff", "recovery"], opts[:recovery]), else: payload
 
     correlation = %{
       "project_id" => run.project_id,

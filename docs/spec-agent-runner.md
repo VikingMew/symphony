@@ -242,9 +242,13 @@ Behavior:
    appears. Recheck merge-base after every successful deepen; global visible-commit count MUST NOT
    gate that check. Complete unrelated histories produce a blocked `source_topology_invalid` result
    with `merge_base_exhausted` evidence.
-3. If the task already contains `base_sha`, keep HEAD unchanged; otherwise merge that immutable SHA.
+3. For ordinary assignments, if the task already contains `base_sha`, keep HEAD unchanged; otherwise merge that immutable SHA.
    Verify `task_sha` and `base_sha` are HEAD ancestors and the remote-default merge base equals
    `base_sha`. Record the default branch, SHAs, prepared branch, and prepared HEAD.
+   For `handoff.recovery`, fetch the existing task head and establish common ancestry, then
+   use local `git merge-tree` to identify paths. Leave HEAD at the task tip and omit the
+   pre-merge and base containment checks. Pass paths, PR URL, branch, base and rebase
+   instructions to Codex. An unresolved rebase at turn completion blocks as `semantic_conflict`.
 4. Build the implementation prompt with the configured default branch and ordered sync, implement,
    validate, commit/push guidance.
 5. Start app-server session only after source preparation succeeds.
@@ -269,13 +273,16 @@ For the worker implementation profile, `Worker.Executor` owns this ordered bound
    title/body conforming to [pull-request-body.md](pull-request-body.md).
 2. Validate the Linear identifier, exact Linear `branchName`, configured default branch,
    GitHub repository identity, and existence of the remote head branch.
-3. Ensure an open PR exists for the exact repository/base/head tuple.
+3. Ensure an open PR exists for the exact repository/base/head tuple. Recovery MUST reuse the
+   specified open PR and cannot create a replacement.
 4. Resolve and return the PR URL and immutable `head_oid` through the trusted GitHub backend;
    branch refs and agent-authored references are never reviewed-SHA evidence.
 5. Codex calls `handoff` with final comment/result/references containing the same-session PR URL and
    completion proof. Acceptance captures the payload and reports `linear_updated: false`.
 6. Require that captured payload before running required gates; missing payload fails with
-   `missing_handoff` and leaves every gate `not_run`.
+   `missing_handoff` and leaves every gate `not_run` for ordinary execution. For recovery after
+   rebase, run the gates even if the payload is missing. Failed gates and failed or missing
+   handoffs block immediately with validation or handoff evidence.
 7. After all required gates pass, write the captured payload to Linear and update `In Progress` to
    `Ready to Merge` last.
 

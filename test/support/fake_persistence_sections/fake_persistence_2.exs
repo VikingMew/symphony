@@ -18,6 +18,7 @@ defmodule SymphonyElixir.TestSupport.FakePersistence.Sections.FakePersistence2 d
           |> filter_eq(:run_id, Keyword.get(opts, :run_id))
           |> filter_eq(:event_type, Keyword.get(opts, :event_type))
           |> filter_eq(:project_id, Keyword.get(opts, :project_id))
+          |> Enum.filter(&Enum.all?(opts[:payload] || %{}, fn {key, value} -> &1.payload[key] == value end))
           |> sort_events(Keyword.get(opts, :order))
           |> Enum.take(Keyword.get(opts, :limit, length(state.events)))
         end)
@@ -32,9 +33,23 @@ defmodule SymphonyElixir.TestSupport.FakePersistence.Sections.FakePersistence2 d
 
       def worker_event_transaction(fun), do: fun.()
 
+      def cancel_conflict_requeue(event) do
+        Agent.update(@name, &update_in(&1.events, fn events -> List.delete(events, event) end))
+        {:ok, event}
+      end
+
+      def fail_next_event(reason), do: Agent.update(@name, &Map.put(&1, :next_event_error, reason))
+
       def record_event(attrs) when is_map(attrs) do
         ensure_started()
 
+        case Agent.get_and_update(@name, &Map.pop(&1, :next_event_error)) do
+          nil -> store_event(attrs)
+          reason -> {:error, reason}
+        end
+      end
+
+      defp store_event(attrs) do
         event =
           attrs
           |> Map.put_new(:id, "event-#{System.unique_integer([:positive])}")
@@ -572,8 +587,7 @@ defmodule SymphonyElixir.TestSupport.FakePersistence.Sections.FakePersistence2 d
         Map.get(attrs, key, Map.get(attrs, Atom.to_string(key), default))
       end
 
-      defp filter_eq(values, _key, nil), do: values
-      defp filter_eq(values, _key, ""), do: values
+      defp filter_eq(values, _key, expected) when expected in [nil, ""], do: values
 
       defp filter_eq(values, key, expected) do
         Enum.filter(values, &(Map.get(&1, key) == expected))
