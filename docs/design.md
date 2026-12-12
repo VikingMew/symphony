@@ -26,6 +26,7 @@ Feature designs live one concern per document (L3); each owns its contracts. Sta
 | [hot-update-design.md](hot-update-design.md) | Hot-update capability | landed |
 | [workflow-config-authority-design.md](workflow-config-authority-design.md) | Workflow configuration authority | landed |
 | [execution-runtime-design.md](execution-runtime-design.md) | External execution runtime and container credential boundary | landed |
+| [antigravity-cli-integration-design.md](antigravity-cli-integration-design.md) | Optional Antigravity CLI backend feasibility and single-issue experiment | proposed |
 | [agent-facing-dependency-boundary-design.md](agent-facing-dependency-boundary-design.md) | Agent-facing dependency and boundary governance | landed |
 | [agent-facing-code-design.md](agent-facing-code-design.md) | Agent-facing code conformance and merge-gate behavior | landed |
 | [code-locality-design.md](code-locality-design.md) | Repository-wide code locality ownership and enforcement | landed |
