@@ -111,9 +111,11 @@ project row + 最小 tracker/project workflow slice，经原子组合后发布�
 ### `linear_task_update`
 
 `linear_task_update` 只用于 profile 允许的普通进度更新，不是 worker implementation 的完成动作。
-普通更新可传入非空字符串 `comment_id`，通过受限 `commentUpdate` 原地替换当前 issue 的评论。
-后端在任何写入前分页查询当前 issue 的 comments 验证归属；未知、跨 issue 或无法匹配的畸形 ID
-返回 typed error，空字符串及非字符串返回 invalid-field error。归属查询失败时拒绝写入。
+普通更新可传入非空字符串 `comment_id`，通过受限 `commentUpdate` 原地替换当前 issue 的 workpad。
+后端在任何写入前分页读取当前 issue 的评论 ID 和正文。未知、跨 issue 或无法匹配的畸形 ID
+返回 `linear_comment_not_found`。匹配 ID 后，已有正文的首个非空行必须严格等于 `## Codex Workpad`，
+否则返回 `linear_comment_not_workpad`。新提交的正文不参与资格判断。
+空字符串及非字符串返回 invalid-field error。归属查询失败时拒绝写入。
 显式 ID 被拒绝或更新失败时绝不回退到 `commentCreate`。省略或传 null 才沿用追加路径：
 组合 comment 与可选 Result / References JSON sections，跳过空正文，否则创建一条评论。
 更新路径使用相同正文组合；空正文表示清空已有评论。返回的 `comment_update.operation`

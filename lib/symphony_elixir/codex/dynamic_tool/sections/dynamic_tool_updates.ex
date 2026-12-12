@@ -343,10 +343,9 @@ defmodule SymphonyElixir.Codex.DynamicTool.Sections.DynamicToolUpdates do
         with {:ok, response} <- graphql(opts, @issue_comments_query, %{"id" => issue_id, "after" => cursor}),
              %{"nodes" => nodes, "pageInfo" => page_info} when is_list(nodes) <-
                get_in(response, ["data", "issue", "comments"]) do
-          if Enum.any?(nodes, &match?(%{"id" => ^comment_id}, &1)) do
-            :ok
-          else
-            next_comment_page(issue_id, comment_id, cursor, page_info, opts)
+          case Enum.find(nodes, &match?(%{"id" => ^comment_id}, &1)) do
+            nil -> next_comment_page(issue_id, comment_id, cursor, page_info, opts)
+            %{"body" => body} -> Policy.validate_workpad(body)
           end
         else
           _ -> {:error, :linear_comment_ownership_check_failed}
@@ -728,7 +727,8 @@ defmodule SymphonyElixir.Codex.DynamicTool.Sections.DynamicToolUpdates do
       defp typed_reason(reason) when reason in [:missing_linear_api_token, :missing_linear_project_slug],
         do: {Atom.to_string(reason), false}
 
-      defp typed_reason(:linear_comment_not_found), do: {"linear_comment_not_found", false}
+      defp typed_reason(reason) when reason in [:linear_comment_not_found, :linear_comment_not_workpad],
+        do: {Atom.to_string(reason), false}
 
       defp typed_reason(reason) when reason in [:linear_comment_ownership_check_failed, :linear_comment_update_failed],
         do: {Atom.to_string(reason), true}

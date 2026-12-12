@@ -3,6 +3,14 @@ defmodule SymphonyElixir.Codex.DynamicTool.Policy do
   Pure argument normalization and handoff helpers for Codex dynamic tools.
   """
 
+  @workpad_heading "## Codex Workpad"
+
+  @spec validate_workpad(String.t()) :: :ok | {:error, :linear_comment_not_workpad}
+  def validate_workpad(body) do
+    lines = String.splitter(body, ["\r\n", "\n"], trim: true)
+    if Enum.at(lines, 0) == @workpad_heading, do: :ok, else: {:error, :linear_comment_not_workpad}
+  end
+
   @spec normalize_update_arguments(term()) :: {:ok, map()} | {:error, term()}
   def normalize_update_arguments(arguments) when is_map(arguments) do
     payload =

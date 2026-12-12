@@ -53,10 +53,10 @@ Ready -> In Progress -> Ready to Merge
 `branchName`、comments 和 state changes。最新明确人工评论高于更早 description；冲突解释写进
 workpad/comment。
 
-实现 Codex 通过 `linear_task_read` 查找当前 issue 的 `## Codex Workpad` 评论并保存其 ID。
+实现 Codex 通过 `linear_task_read` 查找当前 issue 中首个非空行严格等于 `## Codex Workpad` 的评论并保存其 ID。
 首次不存在时用 `linear_task_update(comment: ...)` 创建一条，保存返回的 comment id；
-后续进度更新用 `linear_task_update(comment_id: ..., comment: ...)` 替换同一评论，
-维持一个持久 workpad。归属校验或更新失败应处理 typed error 并重新读取，不能通过省略 ID
+后续进度更新用 `linear_task_update(comment_id: ..., comment: ...)` 按保存的 ID 更新同一评论并保留标题，
+维持一个持久 workpad。归属、标题校验或更新失败应处理 typed error 并重新读取，不能通过省略 ID
 追加替代评论。工具边界与返回值以
 [codex-linear-interaction-design.md](codex-linear-interaction-design.md#linear_task_update) 为准；
 workpad 更新不替代最终 `handoff`。
