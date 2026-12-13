@@ -10,6 +10,7 @@ defmodule SymphonyElixir.Worker.ExecutionPayload do
 
     %{
       "version" => 1,
+      "backend" => Map.fetch!(payload, "backend"),
       "repository" => Map.fetch!(source, "repository"),
       "default_branch" => Map.fetch!(source, "default_branch"),
       "branch" => Map.fetch!(source, "implementation_branch"),

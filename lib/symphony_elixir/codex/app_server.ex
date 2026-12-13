@@ -40,7 +40,7 @@ defmodule SymphonyElixir.Codex.AppServer do
           worker_host: String.t() | nil
         }
 
-  @spec run(Path.t(), String.t(), map(), keyword()) :: {:ok, map()} | {:error, term()}
+  @spec run(Path.t(), String.t(), map(), keyword()) :: {:ok, map()} | {:blocked, map()} | {:error, term()}
   def run(workspace, prompt, issue, opts \\ []) do
     with {:ok, session} <- start_session(workspace, opts) do
       try do
@@ -83,7 +83,7 @@ defmodule SymphonyElixir.Codex.AppServer do
     end
   end
 
-  @spec run_turn(session(), String.t(), map(), keyword()) :: {:ok, map()} | {:error, term()}
+  @spec run_turn(session(), String.t(), map(), keyword()) :: {:ok, map()} | {:blocked, map()} | {:error, term()}
   def run_turn(
         %{
           port: port,

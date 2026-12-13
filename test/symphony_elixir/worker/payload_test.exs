@@ -79,6 +79,7 @@ defmodule SymphonyElixir.Worker.PayloadTest do
 
   defp valid_payload do
     %{
+      "backend" => "codex_agent",
       "version" => 1,
       "repository" => "https://example.test/repo.git",
       "default_branch" => "main",

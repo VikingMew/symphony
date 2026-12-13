@@ -5,12 +5,18 @@ domain: [spec, agent-runner]
 status: current
 language: en
 owner: SymphonyElixir.AgentRunner
-updated: 2026-10-09
+updated: 2026-12-13
 ---
 
 # Agent Runner Protocol Specification
 
 ## 10. Agent Runner Protocol (Coding Agent Integration)
+
+AgentRunner and Worker.Executor MUST use the selected profile's
+[execution backend](execution-runtime-design.md#agent-execution-backend) for session lifecycle
+and turn delivery. Continuations MUST reuse the open thread. Both callers MUST preserve
+session identifiers and usage events and close the session after completion or interruption.
+PR review uses its own single-turn AppServer entry point.
 
 This section defines Symphony's language-neutral responsibilities when integrating a Codex
 app-server. The Codex app-server protocol for the targeted Codex version is the source of truth for
@@ -125,7 +131,7 @@ Important emitted events include, for example:
 - `other_message`
 - `malformed`
 
-The AppServer/AgentRunner completion boundary has three normalized outcomes: `success`, `blocked`,
+The execution backend/AgentRunner completion boundary has three normalized outcomes: `success`, `blocked`,
 and `failed`. `blocked` carries an opaque reason, bounded detail, and references. Only an explicit
 outcome/status may select `blocked`; missing or invalid terminal outcome values are protocol
 failures. Targeted input, approval, and MCP elicitation requests are converted to `blocked` by the

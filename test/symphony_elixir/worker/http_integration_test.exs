@@ -581,6 +581,7 @@ defmodule SymphonyElixir.Worker.HttpIntegrationTest do
     %{
       "issue" => %{"identifier" => "SYM-12", "title" => "Integration test", "description" => "Run the fixture."},
       "prompt" => "Complete the task.",
+      "backend" => "codex_agent",
       "workflow_profile" => profile,
       "execution_mode" => "worker",
       "source" => %{

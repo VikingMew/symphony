@@ -65,6 +65,16 @@ defmodule SymphonyElixir.Config.WorkflowContractTest do
     assert "allowed_transitions.to references unknown workflow state \"Unknown\"" in errors
   end
 
+  test "executor type errors name the profile and required field" do
+    profiles = Schema.default_profiles()
+    assert WorkflowContract.profile_errors(profiles) == []
+
+    for {executor, message} <- [{%{}, "must be a non-empty string"}, {%{"type" => "unknown"}, "is invalid"}] do
+      invalid = put_in(profiles, ["implementation", "executor"], executor)
+      assert WorkflowContract.profile_errors(invalid) == ["profiles.implementation.executor.type " <> message]
+    end
+  end
+
   test "validates profile prompt and allowed target state contract" do
     profiles = %{
       "implementation" => %{

@@ -10,23 +10,25 @@ defmodule SymphonyElixir.Worker.Executor.Sections.PreparedExecution do
       def execute_prepared(config, claim, workspace, launcher, progress) do
         Process.flag(:trap_exit, true)
 
-        with {:ok, payload} <- Payload.parse(claim["execution"]),
-             payload = prepared_payload(payload, launcher),
-             :ok <- not_cancelled(),
+        case Payload.parse(claim["execution"]) do
+          {:ok, payload} ->
+            prepared = prepared_payload(payload, launcher)
+            execute_prepared_payload(config, claim, prepared, workspace, progress)
+
+          error ->
+            execution_result(error)
+        end
+      end
+
+      @doc false
+      @spec execute_prepared_payload(map(), map(), Payload.t(), Path.t(), (String.t(), map() -> term())) :: map()
+      def execute_prepared_payload(config, claim, payload, workspace, progress) do
+        with :ok <- not_cancelled(),
              %{status: :passed} = codex <- run_codex(config, claim, payload, workspace, progress),
              {:ok, requirement} <- handoff_requirement(payload, codex, workspace),
              source = prepared_source(payload),
              {:ok, validation} <-
-               validate_handoff_requirement(
-                 requirement,
-                 config,
-                 claim,
-                 source,
-                 codex,
-                 payload.gates,
-                 workspace,
-                 nil
-               ),
+               validate_handoff_requirement(requirement, config, claim, source, codex, payload.gates, workspace, nil),
              :ok <- not_cancelled(),
              {:ok, handoff} <- handoff(config, claim, payload, codex) do
           summary = summary(config, claim, source, codex, validation)

@@ -3,6 +3,7 @@ defmodule SymphonyElixir.AgentRunner.Policy do
   Pure policy helpers used by `AgentRunner`.
   """
 
+  alias SymphonyElixir.ExecutionBackend
   alias SymphonyElixir.Linear.Issue
 
   @implementation_profile "implementation"
@@ -196,7 +197,7 @@ defmodule SymphonyElixir.AgentRunner.Policy do
 
   defp executable_state?(state_name, settings) do
     case Map.get(settings, :executor_for_state) do
-      fun when is_function(fun, 1) -> fun.(state_name) in ["codex_agent", "backend_action"]
+      fun when is_function(fun, 1) -> match?({:ok, _}, ExecutionBackend.for_executor(fun.(state_name)))
       _ -> true
     end
   end

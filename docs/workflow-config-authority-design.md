@@ -4,7 +4,7 @@ genre: design
 domain: [workflow, config]
 status: current
 language: zh-CN
-updated: 2026-11-02
+updated: 2026-12-13
 design_status: landed
 ---
 
@@ -14,6 +14,14 @@ design_status: landed
 它不拥有 package 格式规范（见 [spec-workflow-config.md](spec-workflow-config.md) §5），
 也不拥有启动引导与 Default project 语义（见
 [default-project-bootstrap-and-remove-design.md](default-project-bootstrap-and-remove-design.md)）。
+
+## 执行后端选择
+
+Panel 和 AgentRunner 通过 Config 读取当前 profile 的 `executor.type`。内置 agent profile
+已声明 `codex_agent`，与显式配置的选择一致。自定义 profile 缺少类型或类型未知时，
+WorkflowContract 在 `profiles.<profile>.executor.type` 报错。DispatchPolicy 的准入和
+AgentRunner.Policy 的续轮判断共用 ExecutionBackend 的选择逻辑。`backend_action`
+沿用原有执行路径，`manual` 和 `external_worker` 不进入该路径。执行位置由 RunAdmission 决定。
 
 ## 契约
 

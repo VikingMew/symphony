@@ -736,6 +736,7 @@ defmodule SymphonyElixir.Worker.ExecutorTest do
         "description" => "Propagate the project configuration."
       },
       "prompt" => "Implement the task.",
+      "backend" => "codex_agent",
       "workflow_profile" => "implementation",
       "source" => %{
         "repository" => "git@github.com:VikingMew/symphony.git",

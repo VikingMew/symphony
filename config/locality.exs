@@ -153,13 +153,6 @@
     },
     %{
       owner: "Symphony maintainers",
-      split: "Extract named helpers or view components at the existing control-flow boundaries.",
-      path: "lib/symphony_elixir/worker/executor.ex",
-      lines: 72,
-      identifier: "run_codex/5@108"
-    },
-    %{
-      owner: "Symphony maintainers",
       split: "Replace the compile-time section with cohesive helper modules after behavior-locking extraction.",
       path: "lib/symphony_elixir/workspace/sections/hooks.ex",
       lines: 573,

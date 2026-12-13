@@ -6,6 +6,7 @@ defmodule SymphonyElixir.Orchestrator.DispatchPolicy do
   owns deterministic scheduling choices from already-loaded runtime settings.
   """
 
+  alias SymphonyElixir.ExecutionBackend
   alias SymphonyElixir.Linear.Issue
   alias SymphonyElixir.Orchestrator.State
 
@@ -285,7 +286,7 @@ defmodule SymphonyElixir.Orchestrator.DispatchPolicy do
         _ -> "codex_agent"
       end
 
-    executor in ["codex_agent", "backend_action"]
+    match?({:ok, _}, ExecutionBackend.for_executor(executor))
   end
 
   defp human_review_state?(state_name, dispatch_settings) do

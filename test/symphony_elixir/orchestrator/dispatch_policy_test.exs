@@ -27,11 +27,10 @@ defmodule SymphonyElixir.Orchestrator.DispatchPolicyTest do
              dispatch_settings(human_review?: fn "Needs Review" -> true end)
            ) == false
 
-    assert DispatchPolicy.should_dispatch_issue?(
-             issue("manual", "Ready"),
-             open_state,
-             dispatch_settings(executor: fn "Ready" -> "human" end)
-           ) == false
+    for {type, expected} <- [{"manual", false}, {"external_worker", false}, {"backend_action", true}, {"codex_agent", true}, {"human", false}] do
+      settings = dispatch_settings(executor: fn "Ready" -> type end)
+      assert DispatchPolicy.should_dispatch_issue?(issue(type, "Ready"), open_state, settings) == expected
+    end
   end
 
   test "worker selection keeps configured order when load ties" do

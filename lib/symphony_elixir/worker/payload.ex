@@ -2,6 +2,7 @@ defmodule SymphonyElixir.Worker.Payload do
   @moduledoc "Validated slice-1 execution payload consumed from worker-v1."
 
   alias SymphonyElixir.Config.Schema
+  alias SymphonyElixir.ExecutionBackend
 
   @codex_config_fields ~w(
     command
@@ -23,6 +24,7 @@ defmodule SymphonyElixir.Worker.Payload do
     :source_strategy,
     :checkout_depth,
     :initialize_timeout_seconds,
+    :backend,
     :codex,
     :gates
   ]
@@ -46,6 +48,7 @@ defmodule SymphonyElixir.Worker.Payload do
           source_strategy: String.t(),
           checkout_depth: pos_integer(),
           initialize_timeout_seconds: pos_integer(),
+          backend: ExecutionBackend.backend(),
           codex: codex(),
           hooks: [command()],
           gates: [command()],
@@ -62,6 +65,7 @@ defmodule SymphonyElixir.Worker.Payload do
          :ok <- clone_strategy(payload),
          {:ok, checkout_depth} <- positive_integer(payload, "checkout_depth"),
          {:ok, initialize_timeout_seconds} <- positive_integer(payload, "initialize_timeout_seconds"),
+         {:ok, backend} <- execution_backend(payload),
          {:ok, codex} <- codex(Map.get(payload, "codex")),
          {:ok, hooks} <- commands(Map.get(payload, "hooks", []), "hooks", true),
          {:ok, gates} <- commands(Map.get(payload, "required_gates"), "required_gates", true) do
@@ -73,6 +77,7 @@ defmodule SymphonyElixir.Worker.Payload do
          source_strategy: "clone",
          checkout_depth: checkout_depth,
          initialize_timeout_seconds: initialize_timeout_seconds,
+         backend: backend,
          codex: codex,
          hooks: hooks,
          gates: gates,
@@ -107,6 +112,13 @@ defmodule SymphonyElixir.Worker.Payload do
 
   defp reduce_command({:ok, parsed}, acc), do: {:cont, {:ok, [parsed | acc]}}
   defp reduce_command(error, _acc), do: {:halt, error}
+
+  defp execution_backend(payload) do
+    case ExecutionBackend.for_executor(Map.get(payload, "backend")) do
+      {:error, _} -> error("backend is invalid")
+      resolved -> resolved
+    end
+  end
 
   defp codex(%{} = payload) do
     with {:ok, prompt} <- required_string(payload, "prompt"),

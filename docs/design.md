@@ -5,7 +5,7 @@ domain: [backend, layout, conventions]
 status: current
 language: en
 owner: SymphonyElixir
-updated: 2026-11-09
+updated: 2026-12-13
 ---
 
 ## Feature Design Index
@@ -190,7 +190,8 @@ lib/symphony_elixir/
 | `SymphonyElixir.Tracker` | `tracker.ex` | Tracker behavior/abstraction used by the orchestrator. |
 | `SymphonyElixir.Workspace` | `workspace.ex` | Workspace path resolution, creation, hooks, and cleanup. |
 | `SymphonyElixir.PathSafety` | `path_safety.ex` | Path validation helpers for workspace safety. |
-| `SymphonyElixir.AgentRunner` | `agent_runner.ex` | Creates prompts and runs Codex App Server sessions for issues. |
+| `SymphonyElixir.AgentRunner` | `agent_runner.ex` | Creates prompts and runs agent sessions for issues. |
+| `SymphonyElixir.ExecutionBackend` | `execution_backend.ex` | Selects runtime callbacks and binds them to an open session for AgentRunner and Worker.Executor. |
 | `SymphonyElixir.PromptBuilder` | `prompt_builder.ex` | Renders issue data into the workflow prompt template. |
 | `SymphonyElixir.HttpServer` | `http_server.ex` | Starts optional Phoenix/Bandit observability HTTP server. |
 | `SymphonyElixir.HostProbe.HostApplication` | `host_probe/host_application.ex` | Starts the operator-managed host-probe supervision tree. |
