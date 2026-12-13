@@ -373,8 +373,7 @@ defmodule SymphonyElixir.Worker.Runtime do
   defp terminal_phase(_status, _result), do: "validation"
 
   defp reason_for(:cancelled, _), do: "cancelled"
-  defp reason_for(:blocked, %{reason: :source_topology_invalid}), do: "source_topology_invalid"
-  defp reason_for(:blocked, _), do: "handoff_failed"
+  defp reason_for(:blocked, %{reason: reason}) when is_atom(reason), do: Atom.to_string(reason)
   defp reason_for(_, %{reason: {:handoff_failed, _detail}}), do: "handoff_failed"
   defp reason_for(_, %{validation: %{overall_status: :failed}}), do: "non_zero"
   defp reason_for(_, %{validation: %{overall_status: :timed_out}}), do: "timed_out"

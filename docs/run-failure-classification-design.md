@@ -19,7 +19,9 @@ opaque domain detail belong only in evidence.
 
 The [execution backend](execution-runtime-design.md#agent-execution-backend) returns turn
 outcomes to the caller. Worker success proceeds through the existing validation and handoff
-rules before `task.completed`. A typed `codex_turn_failed` or `codex_upstream_capacity`
+rules before `task.completed`. A blocked turn skips validation and handoff. The Panel maps
+[the worker block](worker-panel-decoupling-design.md) to a blocked terminal with `runtime_failure`
+evidence. Operator runs use the existing `operator_domain_failure` path with the full blocked outcome. A typed `codex_turn_failed` or `codex_upstream_capacity`
 retains its classification. A worker `turn_timeout` produces `task.failed` with phase `codex`
 and reason `timed_out`, which maps to `budget_exhausted`. Operator cancellation produces
 `task.cancelled` and classification `cancelled` even when the interrupted turn returns an error.

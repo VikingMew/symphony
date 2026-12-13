@@ -135,7 +135,9 @@ The execution backend/AgentRunner completion boundary has three normalized outco
 and `failed`. `blocked` carries an opaque reason, bounded detail, and references. Only an explicit
 outcome/status may select `blocked`; missing or invalid terminal outcome values are protocol
 failures. Targeted input, approval, and MCP elicitation requests are converted to `blocked` by the
-Codex adapter, not classified by the orchestrator.
+Codex adapter, not classified by the orchestrator. `AgentRunner.run/3` returns
+`{:blocked, outcome}` directly. `run_operator/4` returns `{:error, {:blocked, outcome}}`
+so operator completion records the failure with the original reason, detail and references.
 
 ### 10.5 Approval, Tool Calls, and User Input Policy
 

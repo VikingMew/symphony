@@ -97,6 +97,9 @@ defmodule SymphonyElixir.AgentRunner do
       :ok ->
         :ok
 
+      {:blocked, _outcome} = blocked ->
+        {:error, blocked}
+
       {:error, reason} ->
         Logger.error("Operator run failed kind=#{profile} run_id=#{run_id}: #{Policy.failure_summary(reason)}")
 
@@ -674,9 +677,11 @@ defmodule SymphonyElixir.AgentRunner do
   defp with_codex_session(workspace, issue, opts, worker_host, prepare, run) do
     emit_phase(issue, :codex_starting, :started, worker_host, opts, %{workspace: workspace})
 
+    resolve_backend = Keyword.get(opts, :backend_resolver, &ExecutionBackend.for_executor/1)
+
     with :allow <- rate_limit_gate_allows_session_start(opts),
          {:ok, run_context} <- prepare.(),
-         {:ok, backend} <- ExecutionBackend.for_executor(executor_type(issue, run_context)),
+         {:ok, backend} <- resolve_backend.(executor_type(issue, run_context)),
          {:ok, app_session} <- ExecutionBackend.open_session(backend, workspace, worker_host: worker_host) do
       emit_phase(issue, :codex_starting, :completed, worker_host, opts, %{workspace: workspace})
       emit_phase(issue, :codex_running, :started, worker_host, opts, %{workspace: workspace})

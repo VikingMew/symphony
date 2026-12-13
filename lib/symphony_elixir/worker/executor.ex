@@ -75,8 +75,8 @@ defmodule SymphonyElixir.Worker.Executor do
     %{status: :blocked, reason: :source_topology_invalid, detail: evidence.detail, failure_evidence: evidence}
   end
 
-  defp execution_result({:blocked, reason, detail}),
-    do: %{status: :blocked, reason: reason, detail: detail}
+  defp execution_result({:blocked, %{reason: reason, detail: detail}}),
+    do: %{status: :blocked, phase: :codex, reason: reason, detail: detail}
 
   defp execution_result({:blocked, reason, detail, validation}),
     do: %{status: :blocked, reason: reason, detail: detail, validation: validation}
@@ -167,8 +167,8 @@ defmodule SymphonyElixir.Worker.Executor do
       :cancelled ->
         %{status: :cancelled, duration_ms: duration_ms, detail: "cancelled during codex app-server run"}
 
-      {:blocked, %{reason: reason, detail: detail}} ->
-        {:blocked, reason, detail}
+      {:blocked, _outcome} = blocked ->
+        blocked
 
       {:ok, app_server_result} ->
         %{

@@ -27,6 +27,8 @@ defmodule SymphonyElixir.WorkerResult do
     execution_capability_unavailable
     codex_upstream_capacity
     codex_turn_failed
+    turn_input_required
+    approval_required
   )
   @validation_statuses ~w(pending passed failed timed_out cancelled)
   @gate_statuses ~w(passed failed timed_out not_run)

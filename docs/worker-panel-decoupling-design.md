@@ -21,7 +21,8 @@ register、claim、heartbeat 和 task event API。PostgreSQL 保存 worker/sessi
 [执行后端](execution-runtime-design.md#agent-execution-backend)。Panel 与 worker 须同批部署。
 `codex` 继续携带命令、模型、推理强度、审批、沙箱、超时和提示词。Worker 通过
 `codex_session_started` 和 `codex_update` 转发事件，保留 `thread/tokenUsage/updated`
-的累计用量值。
+的累计用量值。后端请求输入或审批时，worker 发送 `task.failed`，其中 `outcome` 为 `blocked`，
+`phase` 为 `codex`。Panel 接受原始原因 `turn_input_required` 和 `approval_required`。
 
 ## Host probe 协议扩展
 

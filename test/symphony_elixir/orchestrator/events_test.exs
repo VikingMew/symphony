@@ -10,6 +10,7 @@ defmodule SymphonyElixir.Orchestrator.EventsTest do
   alias SymphonyElixir.RunAdmission
   alias SymphonyElixir.RunFailure
   alias SymphonyElixir.Worker.{Client, ExecutionPayload, Executor, Payload, Runtime}
+  alias SymphonyElixir.WorkerResult
 
   test "issue attrs include the persisted issue snapshot" do
     issue =
@@ -282,8 +283,8 @@ defmodule SymphonyElixir.Orchestrator.EventsTest do
       :cancel ->
         {:error, :cancelled}
 
-      {:error, _} = error ->
-        error
+      {status, _} = result when status in [:error, :blocked] ->
+        result
     end
   end
 
@@ -350,6 +351,26 @@ defmodule SymphonyElixir.Orchestrator.EventsTest do
       summary = Runtime.host_terminal_summary(result, config, claim)
       terminal = RunFailure.from_worker_summary(event, summary)
       assert if(terminal == :completed, do: terminal, else: terminal.classification) == expected
+    end
+  end
+
+  @tag :execution_backend
+  test "Panel accepts worker blocks with the original turn reason and codex phase" do
+    for reason <- [:turn_input_required, :approval_required] do
+      {task, config, claim, _prompt} = start_backend_task()
+      assert_receive {"codex_session_started", %{codex: %{pid: pid}}}, 1_000
+      detail = %{"id" => "request"}
+      send(pid, {:blocked, %{reason: reason, detail: detail, references: %{}}})
+      result = Task.await(task)
+      assert result.detail == detail
+      assert_receive {"codex_update", %{codex: %{event: :closed, owner: ^pid}}}
+
+      summary = Runtime.host_terminal_summary(result, config, claim)
+      assert summary["reason"] == Atom.to_string(reason)
+      assert summary["phase"] == "codex"
+      assert summary["outcome"] == "blocked"
+      assert WorkerResult.validate_event("task.failed", %{"summary" => summary}) == {:ok, summary}
+      assert {:blocked, %RunFailure{classification: "runtime_failure"}} = WorkerResult.terminal_outcome("task.failed", summary)
     end
   end
 

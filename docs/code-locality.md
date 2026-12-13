@@ -145,7 +145,7 @@ concept can be understood in the file without navigating elsewhere.
 
 ## L-06 literal classification
 
-`ExecutionBackend.for_executor/1` owns the executable profile identifiers. Splitting worker turn results from session startup removed the oversized `run_codex/5` clause and its split index comment.
+`ExecutionBackend.for_executor/1` owns the executable profile identifiers. `WorkerResult` lists `turn_input_required` and `approval_required` as wire reasons. Splitting worker turn results from session startup removed the oversized `run_codex/5` clause and its split index comment.
 
 | Category | Search disposition |
 | --- | --- |

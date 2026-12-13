@@ -59,7 +59,9 @@ For `codex_agent` these are the existing `Codex.AppServer` operations.
   owns cleanup on failed startup. A successful session pairs the handle with its callbacks.
 - `run_turn(handle, prompt, issue, opts)` sends one turn. The `on_message` callback receives
   session identity, progress, usage notifications and terminal events in order. The result
-  carries a session ID and optional handoff on success, a blocked outcome, or a typed error.
+  carries a session ID and optional handoff on success, `{:blocked, outcome}`, or a typed error.
+  A blocked outcome carries the turn reason and request detail. Both runner paths close the
+  session before returning the [terminal result](spec-agent-runner.md).
 - `stop_session(handle)` ends the runtime process and releases its resources. Worker shutdown
   calls it from the supervising process to interrupt a live turn. The turn owner also calls it
   during cleanup, so the backend must accept closing the interrupted handle again.
