@@ -70,6 +70,7 @@ defmodule SymphonyElixir.Worker.ExecutionPayloadTest do
         "description" => "Keep the persisted Panel snapshot unchanged."
       },
       "prompt" => "Implement and validate the task.",
+      "backend" => "codex_agent",
       "workflow_profile" => "implementation",
       "execution_mode" => "worker",
       "source" => %{

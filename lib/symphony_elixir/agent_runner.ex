@@ -8,10 +8,10 @@ defmodule SymphonyElixir.AgentRunner do
   alias SymphonyElixir.{
     AgentRunner.Policy,
     BranchName,
-    Codex.AppServer,
     Codex.LinearToolAudit.PanelRecorder,
     Codex.RateLimitGate,
     Config,
+    ExecutionBackend,
     Git,
     Linear.Issue,
     PersistenceEventWriter,
@@ -96,6 +96,9 @@ defmodule SymphonyElixir.AgentRunner do
     case run_operator_on_worker_host(issue, profile, codex_update_recipient, opts, worker_host) do
       :ok ->
         :ok
+
+      {:blocked, _outcome} = blocked ->
+        {:error, blocked}
 
       {:error, reason} ->
         Logger.error("Operator run failed kind=#{profile} run_id=#{run_id}: #{Policy.failure_summary(reason)}")
@@ -495,7 +498,7 @@ defmodule SymphonyElixir.AgentRunner do
     prompt = build_turn_prompt(issue, opts, turn_number, max_turns)
 
     with {:ok, turn_session} <-
-           AppServer.run_turn(
+           ExecutionBackend.turn(
              app_session,
              prompt,
              issue,
@@ -646,7 +649,7 @@ defmodule SymphonyElixir.AgentRunner do
           )
 
         with {:ok, turn_session} <-
-               AppServer.run_turn(
+               ExecutionBackend.turn(
                  app_session,
                  prompt,
                  issue,
@@ -674,9 +677,12 @@ defmodule SymphonyElixir.AgentRunner do
   defp with_codex_session(workspace, issue, opts, worker_host, prepare, run) do
     emit_phase(issue, :codex_starting, :started, worker_host, opts, %{workspace: workspace})
 
+    resolve_backend = Keyword.get(opts, :backend_resolver, &ExecutionBackend.for_executor/1)
+
     with :allow <- rate_limit_gate_allows_session_start(opts),
          {:ok, run_context} <- prepare.(),
-         {:ok, app_session} <- AppServer.start_session(workspace, worker_host: worker_host) do
+         {:ok, backend} <- resolve_backend.(executor_type(issue, run_context)),
+         {:ok, app_session} <- ExecutionBackend.open_session(backend, workspace, worker_host: worker_host) do
       emit_phase(issue, :codex_starting, :completed, worker_host, opts, %{workspace: workspace})
       emit_phase(issue, :codex_running, :started, worker_host, opts, %{workspace: workspace})
 
@@ -684,14 +690,14 @@ defmodule SymphonyElixir.AgentRunner do
         try do
           run.(app_session, run_context)
         after
-          AppServer.stop_session(app_session)
+          ExecutionBackend.close_session(app_session)
         end
 
       case result do
         :ok ->
           emit_phase(issue, :codex_running, :completed, worker_host, opts, %{workspace: workspace})
 
-        {:error, reason} ->
+        {status, reason} when status in [:error, :blocked] ->
           emit_phase(issue, :codex_running, :failed, worker_host, opts, %{
             workspace: workspace,
             reason: inspect(reason)
@@ -717,6 +723,9 @@ defmodule SymphonyElixir.AgentRunner do
         {:error, reason}
     end
   end
+
+  defp executor_type(issue, nil), do: Config.workflow_executor_for_state(issue.state)
+  defp executor_type(_issue, policy), do: get_in(policy, ["executor", "type"])
 
   defp operator_profile_policy(profile) do
     {:ok, Config.workflow_profile(profile)}

@@ -1,10 +1,10 @@
-# Locality split index: docs/code-locality.md#temporary-clause-splits
 defmodule SymphonyElixir.Worker.Executor do
   @moduledoc "Lease-owned preparation, execution, validation, and handoff pipeline."
 
-  alias SymphonyElixir.Codex.{AppServer, DynamicTool}
+  alias SymphonyElixir.Codex.DynamicTool
   alias SymphonyElixir.Config, as: RuntimeConfig
   alias SymphonyElixir.Config.RuntimeResolver
+  alias SymphonyElixir.ExecutionBackend
   alias SymphonyElixir.GitHub.PullRequest
   alias SymphonyElixir.Linear.{Client, Issue}
 
@@ -75,8 +75,8 @@ defmodule SymphonyElixir.Worker.Executor do
     %{status: :blocked, reason: :source_topology_invalid, detail: evidence.detail, failure_evidence: evidence}
   end
 
-  defp execution_result({:blocked, reason, detail}),
-    do: %{status: :blocked, reason: reason, detail: detail}
+  defp execution_result({:blocked, %{reason: reason, detail: detail}}),
+    do: %{status: :blocked, phase: :codex, reason: reason, detail: detail}
 
   defp execution_result({:blocked, reason, detail, validation}),
     do: %{status: :blocked, reason: reason, detail: detail, validation: validation}
@@ -92,6 +92,9 @@ defmodule SymphonyElixir.Worker.Executor do
 
   defp execution_result({:error, reason, detail}), do: execution_failure(reason, detail)
   defp execution_result({:error, reason}), do: execution_failure(reason, nil)
+
+  defp execution_result(%{status: :failed, reason: :timed_out, detail: detail}),
+    do: %{status: :failed, phase: :codex, reason: :timed_out, detail: detail}
 
   defp execution_result(%{status: :failed, reason: reason, detail: detail}),
     do: %{status: :failed, reason: reason, detail: detail}
@@ -143,11 +146,15 @@ defmodule SymphonyElixir.Worker.Executor do
             ]
           ]
 
-          result = run_app_server(workspace, codex.prompt, issue, app_server_opts, session_observer)
-          {result, completion_evidence(codex.profile, Process.delete(audit_key))}
+          result = ExecutionBackend.run_once(payload.backend, workspace, codex.prompt, issue, app_server_opts, session_observer)
+          {result, DeliveryEvidence.completion(codex.profile, Process.delete(audit_key))}
         end)
       end)
 
+    agent_result(execution_result, proof_secret, started)
+  end
+
+  defp agent_result(execution_result, proof_secret, started) do
     {result, delivery_evidence} =
       case execution_result do
         {result, delivery_evidence} -> {result, delivery_evidence}
@@ -159,6 +166,9 @@ defmodule SymphonyElixir.Worker.Executor do
     case result do
       :cancelled ->
         %{status: :cancelled, duration_ms: duration_ms, detail: "cancelled during codex app-server run"}
+
+      {:blocked, _outcome} = blocked ->
+        blocked
 
       {:ok, app_server_result} ->
         %{
@@ -180,18 +190,6 @@ defmodule SymphonyElixir.Worker.Executor do
 
   defp project_pull_request_creator(project) do
     fn issue, rendered, _opts -> PullRequest.ensure_open(issue, project, rendered, []) end
-  end
-
-  defp run_app_server(workspace, prompt, issue, opts, session_observer) do
-    with {:ok, session} <- AppServer.start_session(workspace, opts) do
-      session_observer.(session)
-
-      try do
-        AppServer.run_turn(session, prompt, issue, opts)
-      after
-        AppServer.stop_session(session)
-      end
-    end
   end
 
   defp run_cancellable_codex(fun) do
@@ -226,14 +224,14 @@ defmodule SymphonyElixir.Worker.Executor do
 
       {:EXIT, from, :shutdown} when is_pid(from) ->
         Process.put(:worker_cancelled, true)
-        stop_app_server(session)
+        cancel_session(session)
         Process.exit(pid, :shutdown)
         await_codex_shutdown(pid, ref)
     end
   end
 
-  defp stop_app_server(nil), do: :ok
-  defp stop_app_server(session), do: AppServer.stop_session(session)
+  defp cancel_session(nil), do: :ok
+  defp cancel_session(session), do: ExecutionBackend.close_session(session)
 
   defp await_codex_shutdown(pid, ref) do
     receive do
@@ -255,9 +253,8 @@ defmodule SymphonyElixir.Worker.Executor do
 
   defp codex_failure_reason({:execution_capability_unavailable, _detail}), do: :execution_capability_unavailable
   defp codex_failure_reason(:execution_capability_unavailable), do: :execution_capability_unavailable
+  defp codex_failure_reason(:turn_timeout), do: :timed_out
   defp codex_failure_reason(_reason), do: :failed
-
-  defp completion_evidence(profile, events), do: DeliveryEvidence.completion(profile, events)
 
   defp forward_codex_progress(%{event: :session_started, session_id: session_id} = message, progress) do
     progress.("codex_session_started", %{session_id: session_id, codex: message})

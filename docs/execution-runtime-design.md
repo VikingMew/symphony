@@ -4,7 +4,7 @@ genre: design
 domain: [worker, execution, validation]
 status: current
 language: en
-updated: 2026-11-09
+updated: 2026-12-13
 design_status: landed
 ---
 
@@ -49,6 +49,28 @@ the existing host `auth.json` named by the required
 `/home/symphony/.codex/auth.json`; `bind.create_host_path: false` makes a missing source file a
 deployment error. Compose does not load this non-default override automatically, so every worker
 deployment command must name it.
+
+## Agent execution backend
+
+`ExecutionBackend.for_executor/1` binds the selected executor to three typed functions.
+For `codex_agent` these are the existing `Codex.AppServer` operations.
+
+- `start_session(workspace, opts)` returns an opaque handle or a startup error. The backend
+  owns cleanup on failed startup. A successful session pairs the handle with its callbacks.
+- `run_turn(handle, prompt, issue, opts)` sends one turn. The `on_message` callback receives
+  session identity, progress, usage notifications and terminal events in order. The result
+  carries a session ID and optional handoff on success, `{:blocked, outcome}`, or a typed error.
+  A blocked outcome carries the turn reason and request detail. Both runner paths close the
+  session before returning the [terminal result](spec-agent-runner.md).
+- `stop_session(handle)` ends the runtime process and releases its resources. Worker shutdown
+  calls it from the supervising process to interrupt a live turn. The turn owner also calls it
+  during cleanup, so the backend must accept closing the interrupted handle again.
+
+`AgentRunner` keeps one session across continuation turns, including the Codex thread ID.
+`Worker.Executor` uses `run_once/6` for a single turn in both checked-out and prepared workspaces.
+It publishes the session to the cancellation monitor before sending the turn and closes it
+in an `after` block. Validation and handoff remain worker responsibilities.
+`PRReview.Runner` still calls `Codex.AppServer.run/4` directly. SYM-200 owns that separate path.
 
 ## Published deployment shape and acceptance
 

@@ -324,6 +324,7 @@ defmodule SymphonyElixir.HostProbeExecutorTest do
     %{
       "issue" => %{"identifier" => "SYM-182", "title" => "Host probe", "description" => "Run prepared source."},
       "prompt" => "Complete the prepared task.",
+      "backend" => "codex_agent",
       "workflow_profile" => "test",
       "execution_mode" => "worker",
       "source" => %{

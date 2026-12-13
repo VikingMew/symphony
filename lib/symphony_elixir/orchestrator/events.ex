@@ -100,6 +100,7 @@ defmodule SymphonyElixir.Orchestrator.Events do
         "issue" => issue_snapshot(issue),
         "prompt" => prompt,
         "workflow_profile" => profile,
+        "backend" => get_in(Config.workflow_profile(profile), ["executor", "type"]),
         "execution_mode" => admission.execution_mode,
         "source" => stringify_keys(admission.source),
         "required_gates" => assignment_required_gates(profile, settings.project.required_gates),

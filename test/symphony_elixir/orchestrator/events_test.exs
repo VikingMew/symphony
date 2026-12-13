@@ -1,11 +1,16 @@
 defmodule SymphonyElixir.Orchestrator.EventsTest do
   use ExUnit.Case, async: true
 
+  alias SymphonyElixir.Codex.AppServer
   alias SymphonyElixir.Config
+  alias SymphonyElixir.Config.Schema
+  alias SymphonyElixir.ExecutionBackend
   alias SymphonyElixir.Linear.Issue
   alias SymphonyElixir.Orchestrator.Events
   alias SymphonyElixir.RunAdmission
   alias SymphonyElixir.RunFailure
+  alias SymphonyElixir.Worker.{Client, ExecutionPayload, Executor, Payload, Runtime}
+  alias SymphonyElixir.WorkerResult
 
   test "issue attrs include the persisted issue snapshot" do
     issue =
@@ -249,4 +254,174 @@ defmodule SymphonyElixir.Orchestrator.EventsTest do
 
   defp recursively_has_key?(list, key) when is_list(list), do: Enum.any?(list, &recursively_has_key?(&1, key))
   defp recursively_has_key?(_value, _key), do: false
+
+  defp fake_backend do
+    %ExecutionBackend{
+      start_session: &open_fake_session/2,
+      run_turn: &run_fake_turn/4,
+      stop_session: &close_fake_session/1
+    }
+  end
+
+  defp open_fake_session(workspace, opts) do
+    notify = Keyword.fetch!(opts, :on_message)
+    notify.(%{event: :opened, workspace: workspace, model: Config.settings!().codex.model})
+    {:ok, {self(), notify}}
+  end
+
+  defp run_fake_turn({pid, notify}, prompt, issue, opts) do
+    notify.(%{event: :session_started, session_id: "session", prompt: prompt, issue: issue.identifier, pid: pid})
+    usage = %{"total" => %{"input_tokens" => 7, "output_tokens" => 3, "total_tokens" => 10}}
+    notify.(%{event: :notification, payload: %{"method" => "thread/tokenUsage/updated", "params" => %{"tokenUsage" => usage}}})
+
+    receive do
+      :complete ->
+        recorder = opts[:dynamic_tool_opts][:audit_recorder]
+        :ok = recorder.(%{event_type: "tool"}, %{tool: "linear_task_update", status: "success", arguments: %{"target_state" => "Needs Refinement Review"}})
+        {:ok, %{session_id: "session"}}
+
+      :cancel ->
+        {:error, :cancelled}
+
+      {status, _} = result when status in [:error, :blocked] ->
+        result
+    end
+  end
+
+  defp close_fake_session({pid, notify}) do
+    if pid != self(), do: send(pid, :cancel)
+    notify.(%{event: :closed, owner: self()})
+    :ok
+  end
+
+  @tag :execution_backend
+  test "default and explicit agent profiles select Codex through the Panel and worker" do
+    profiles = Schema.default_profiles()
+
+    for config <- [%{}, %{"profiles" => put_in(profiles, ["refinement", "executor", "type"], "codex_agent")}] do
+      {execution, payload} = backend_assignment(config)
+      assert execution["backend"] == "codex_agent"
+      assert payload.backend.run_turn == (&AppServer.run_turn/4)
+      assert payload.codex.config["model"] == "gpt-6-luna"
+      assert payload.codex.config["reasoning_effort"] == "xhigh"
+      assert payload.codex.config["turn_timeout_ms"] == 3_600_000
+    end
+  end
+
+  @tag :execution_backend
+  test "Panel captures the selected executor and the worker requires a known backend" do
+    profiles = put_in(Schema.default_profiles(), ["refinement", "executor", "type"], "backend_action")
+    {execution, payload} = backend_assignment(%{"profiles" => profiles})
+    assert execution["backend"] == "backend_action"
+    assert payload.backend.start_session == (&AppServer.start_session/2)
+
+    for invalid <- [Map.delete(execution, "backend"), Map.put(execution, "backend", "unknown")] do
+      assert Payload.parse(invalid) == {:error, {:invalid_execution_payload, "backend is invalid"}}
+    end
+  end
+
+  @tag :execution_backend
+  test "worker forwards backend events and usage, then closes each session with the classified terminal result" do
+    for {signal, status, event, expected} <- [
+          {:complete, :completed, "task.completed", :completed},
+          {{:error, {:codex_turn_failed, "failed"}}, :failed, "task.failed", "codex_turn_failed"},
+          {{:error, :turn_timeout}, :failed, "task.failed", "budget_exhausted"},
+          {:cancel, :cancelled, "task.cancelled", "cancelled"}
+        ] do
+      {task, config, claim, prompt} = start_backend_task()
+      assert_receive {"codex_starting", %{}}, 1_000
+      assert_receive {"codex_update", %{codex: %{event: :opened, workspace: "workspace", model: "gpt-6-luna"}}}
+      assert_receive {"codex_session_started", %{session_id: "session", codex: %{pid: pid, prompt: ^prompt, issue: "MT-1"}}}
+      assert_receive {"codex_update", %{codex: %{event: :notification, payload: usage}}}
+      assert usage["method"] == "thread/tokenUsage/updated"
+      assert get_in(usage, ["params", "tokenUsage", "total"]) == %{"input_tokens" => 7, "output_tokens" => 3, "total_tokens" => 10}
+
+      ref = Process.monitor(pid)
+      if signal == :cancel, do: Process.exit(task.pid, :shutdown), else: send(pid, signal)
+      result = Task.await(task)
+      assert result.status == status
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+      assert_receive {"codex_update", %{codex: %{event: :closed, owner: ^pid}}}
+
+      if signal == :cancel do
+        owner = task.pid
+        assert_receive {"codex_update", %{codex: %{event: :closed, owner: ^owner}}}
+      end
+
+      summary = Runtime.host_terminal_summary(result, config, claim)
+      terminal = RunFailure.from_worker_summary(event, summary)
+      assert if(terminal == :completed, do: terminal, else: terminal.classification) == expected
+    end
+  end
+
+  @tag :execution_backend
+  test "Panel accepts worker blocks with the original turn reason and codex phase" do
+    for reason <- [:turn_input_required, :approval_required] do
+      {task, config, claim, _prompt} = start_backend_task()
+      assert_receive {"codex_session_started", %{codex: %{pid: pid}}}, 1_000
+      detail = %{"id" => "request"}
+      send(pid, {:blocked, %{reason: reason, detail: detail, references: %{}}})
+      result = Task.await(task)
+      assert result.detail == detail
+      assert_receive {"codex_update", %{codex: %{event: :closed, owner: ^pid}}}
+
+      summary = Runtime.host_terminal_summary(result, config, claim)
+      assert summary["reason"] == Atom.to_string(reason)
+      assert summary["phase"] == "codex"
+      assert summary["outcome"] == "blocked"
+      assert WorkerResult.validate_event("task.failed", %{"summary" => summary}) == {:ok, summary}
+      assert {:blocked, %RunFailure{classification: "runtime_failure"}} = WorkerResult.terminal_outcome("task.failed", summary)
+    end
+  end
+
+  defp backend_assignment(overrides) do
+    context = workflow_context()
+    workflow = %{context | config: Map.merge(context.config, overrides)}
+
+    assignment =
+      Config.with_workflow_context(workflow, fn ->
+        Events.worker_assignment_payload(issue(state: "Refining"), %{id: "run", project_id: "project"}, admission(), "Refine", "refinement")
+      end)
+
+    execution = ExecutionPayload.from_task_payload(assignment.payload)
+    assert {:ok, payload} = Payload.parse(execution)
+    {execution, payload}
+  end
+
+  defp start_backend_task do
+    owner = self()
+    {execution, payload} = backend_assignment(%{})
+
+    config = %{
+      client_module: Client,
+      panel_url: "http://127.0.0.1",
+      request_options: [plug: fn conn -> Req.Test.json(conn, %{}) end],
+      workspace_root: "root",
+      image_reference: "fixture",
+      source_revision: "revision"
+    }
+
+    claim = %{
+      "execution" => execution,
+      "run_id" => "run",
+      "project_id" => "project",
+      "task_id" => "task",
+      "issue_id" => "issue-1",
+      "issue_identifier" => "MT-1",
+      "run_attempt" => 1,
+      "lease_id" => "lease",
+      "lease_attempt" => 1,
+      "worker_id" => "worker",
+      "session_id" => "session"
+    }
+
+    task =
+      Task.async(fn ->
+        Process.flag(:trap_exit, true)
+        progress = fn phase, attrs -> send(owner, {phase, attrs}) end
+        Executor.execute_prepared_payload(config, claim, %{payload | backend: fake_backend()}, "workspace", progress)
+      end)
+
+    {task, config, claim, payload.codex.prompt}
+  end
 end

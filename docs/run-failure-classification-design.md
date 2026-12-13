@@ -4,7 +4,7 @@ genre: design
 domain: [runs, persistence, observability, reliability]
 status: current
 language: en
-updated: 2026-10-09
+updated: 2026-12-13
 design_status: landed
 ---
 
@@ -16,6 +16,15 @@ Persisted runs use one closed status and failure contract. `running` and `comple
 `failure_evidence`. The classification is the query and aggregation key; paths, actions, phases,
 timeouts, exit codes, signals, gate results, dependency operations, Codex error information, and
 opaque domain detail belong only in evidence.
+
+The [execution backend](execution-runtime-design.md#agent-execution-backend) returns turn
+outcomes to the caller. Worker success proceeds through the existing validation and handoff
+rules before `task.completed`. A blocked turn skips validation and handoff. The Panel maps
+[the worker block](worker-panel-decoupling-design.md) to a blocked terminal with `runtime_failure`
+evidence. Operator runs use the existing `operator_domain_failure` path with the full blocked outcome. A typed `codex_turn_failed` or `codex_upstream_capacity`
+retains its classification. A worker `turn_timeout` produces `task.failed` with phase `codex`
+and reason `timed_out`, which maps to `budget_exhausted`. Operator cancellation produces
+`task.cancelled` and classification `cancelled` even when the interrupted turn returns an error.
 
 A Codex startup handshake failure keeps the existing `runtime_failure` classification for the
 failed run; retry exhaustion keeps `budget_exhausted`. The sole startup fact remains

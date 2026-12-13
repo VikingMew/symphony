@@ -4,7 +4,7 @@ genre: design
 domain: [worker, architecture]
 status: current
 language: zh-CN
-updated: 2026-11-02
+updated: 2026-12-13
 design_status: landed
 ---
 
@@ -13,6 +13,16 @@ design_status: landed
 Linear 是“当前是否有工作”的唯一事实源。Panel 是唯一访问 Linear 的组件；worker 仅使用
 register、claim、heartbeat 和 task event API。PostgreSQL 保存 worker/session 身份以及 run/event
 历史，但不保存待执行工作。
+
+## 执行后端快照
+
+`Orchestrator.Events` 把已选择的 profile 的 `executor.type` 写入 assignment 顶层
+`backend`。`Worker.ExecutionPayload` 原样传递该必填字符串，`Worker.Payload` 在消费端解析为
+[执行后端](execution-runtime-design.md#agent-execution-backend)。Panel 与 worker 须同批部署。
+`codex` 继续携带命令、模型、推理强度、审批、沙箱、超时和提示词。Worker 通过
+`codex_session_started` 和 `codex_update` 转发事件，保留 `thread/tokenUsage/updated`
+的累计用量值。后端请求输入或审批时，worker 发送 `task.failed`，其中 `outcome` 为 `blocked`，
+`phase` 为 `codex`。Panel 接受原始原因 `turn_input_required` 和 `approval_required`。
 
 ## Host probe 协议扩展
 
